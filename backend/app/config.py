@@ -39,3 +39,14 @@ class Settings:
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def demo_speed() -> float:
+    """DEMO_SPEED: simulated minutes per real minute (default 6 -> 7 min ≈ 70 s).
+
+    Read on every call so tests/demo can change it at runtime.
+    """
+    try:
+        return max(0.01, float(os.getenv("DEMO_SPEED", "6")))
+    except ValueError:
+        return 6.0

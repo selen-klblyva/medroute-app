@@ -16,6 +16,16 @@ from app.services.sla import compute_sla
 # Fields a hospital must never receive.
 HOSPITAL_HIDDEN = ("patient_name", "patient_phone", "citizen_id")
 FRESH_YELLOW_MIN, FRESH_RED_MIN = 15, 30
+DEMO_AUTO_BANNER = "Demo avtomatik rejim"
+REROUTE_TYPES = ("REROUTE_SUGGESTED", "AMBULANCE_REASSIGNED", "REROUTE_REJECTED")
+
+
+def pending_reroute_out(events: list[IncidentEvent]) -> Optional[dict]:
+    """Latest REROUTE_SUGGESTED not yet accepted/rejected (drives the reroute banner)."""
+    last = next((e for e in reversed(events) if e.type in REROUTE_TYPES), None)
+    if last is None or last.type != "REROUTE_SUGGESTED":
+        return None
+    return {"event_id": last.id, "timestamp": iso(last.timestamp), **(last.payload or {})}
 
 
 def iso(dt: Optional[datetime]) -> Optional[str]:
@@ -121,7 +131,12 @@ def incident_detail(session: Session, inc: Incident, viewer: User) -> dict:
         ]
     if inc.ambulance_id:
         amb = session.get(Ambulance, inc.ambulance_id)
-        data["ambulance"]["position"] = ambulance_position(amb)
+        live_amb = ambulance_out(amb)
+        data["ambulance"].update(position=live_amb["position"], route=live_amb["route"],
+                                 route_started_at=live_amb["route_started_at"])
+    data["pending_reroute"] = pending_reroute_out(events)
+    auto = any((e.payload or {}).get("auto_play") for e in events)
+    data["demo_mode"] = {"auto_play": auto, "banner": DEMO_AUTO_BANNER if auto else None}
 
     log_access(session, viewer, inc.citizen_id, "incident", inc.id)
 

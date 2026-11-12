@@ -9,7 +9,9 @@ from app.canonical import DEMO_DISCLAIMER
 from app.config import get_settings
 from app.db import create_db, engine
 from app.models import User
-from app.routers import auth, citizen, city, crew, demo, dispatcher, hospitals, incidents
+from app.routers import (
+    auth, citizen, city, crew, demo, dispatch, dispatcher, hospitals, incidents,
+)
 
 
 @asynccontextmanager
@@ -30,7 +32,7 @@ app.add_middleware(
     CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
     allow_methods=["*"], allow_headers=["*"],
 )
-for r in (auth, incidents, crew, citizen, hospitals, dispatcher, city, demo):
+for r in (auth, incidents, crew, dispatch, citizen, hospitals, dispatcher, city, demo):
     app.include_router(r.router)
 
 

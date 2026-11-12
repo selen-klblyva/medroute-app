@@ -82,3 +82,23 @@ class MedicalProfileIn(_Strict):
     allergies: Optional[str] = Field(default=None, max_length=500)
     chronic_conditions: Optional[str] = Field(default=None, max_length=500)
     emergency_contact: Optional[str] = Field(default=None, max_length=200)
+
+
+class DispatchIn(_Strict):
+    ambulance_id: int
+    override_reason: Optional[str] = Field(default=None, max_length=300)
+    quick: bool = False  # "Sürətli təsdiq" (one-click confirm of the recommendation)
+
+
+class HospitalConfirmIn(_Strict):
+    hospital_id: int
+    override_reason: Optional[str] = Field(default=None, max_length=300)
+
+
+class DeclineIn(_Strict):
+    reason: str = Field(min_length=2, max_length=300)
+
+
+class DemoTargetIn(_Strict):
+    incident_id: Optional[int] = None
+    hospital_id: Optional[int] = None

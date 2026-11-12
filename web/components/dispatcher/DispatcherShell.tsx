@@ -14,12 +14,12 @@ import { FINISHED, type IncidentSummary } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
 import type { TKey } from "@/lib/i18n/az";
 
-export type DispatcherNav = "ops" | "city";
+export type DispatcherNav = "ops" | "city" | "history";
 
 const NAV: { key: TKey; icon: typeof Ambulance; href?: string; id?: DispatcherNav }[] = [
   { key: "nav.opsPanel", icon: LayoutDashboard, href: "/dispatcher", id: "ops" },
   { key: "nav.activeCalls", icon: PhoneCall },
-  { key: "dsp.nav.transports", icon: Ambulance },
+  { key: "dsp.nav.transports", icon: Ambulance, href: "/history", id: "history" },
   { key: "dsp.nav.ambulances", icon: Ambulance },
   { key: "dsp.nav.hospitals", icon: Building },
   { key: "dsp.nav.reports", icon: ChartColumn, href: "/city", id: "city" },
@@ -35,7 +35,8 @@ const STATUS_DOT: Record<string, string> = {
 
 /** Dispatcher chrome: white top bar + navy sidebar (docs/design/04), content per 03. */
 export default function DispatcherShell({
-  incidents, selectedId, onSelect, onCreateDemo, creating = false, alerts, activeNav = "ops", children,
+  incidents, selectedId, onSelect, onCreateDemo, creating = false, alerts, activeNav = "ops",
+  roles = ["dispatcher"], children,
 }: {
   incidents: IncidentSummary[] | null;
   selectedId: number | null;
@@ -46,18 +47,25 @@ export default function DispatcherShell({
   /** Highlighted sidebar item. */
   activeNav?: DispatcherNav;
   alerts: number;
+  /** Roles allowed on this page (audit pages also admit the admin). */
+  roles?: string[];
   children: React.ReactNode;
 }) {
   const { t, tx } = useI18n();
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [role, setRole] = useState("dispatcher");
+  const rolesKey = roles.join(",");
 
   useEffect(() => {
     const u = getUser();
-    if (!u || u.role !== "dispatcher") router.replace("/login");
-    else setReady(true);
-  }, [router]);
+    if (!u || !rolesKey.split(",").includes(u.role)) router.replace("/login");
+    else {
+      setRole(u.role);
+      setReady(true);
+    }
+  }, [router, rolesKey]);
 
   const active = (incidents ?? []).filter((i) => !FINISHED.has(i.status));
   const done = (incidents ?? []).filter((i) => FINISHED.has(i.status)).slice(0, 3);
@@ -106,7 +114,7 @@ export default function DispatcherShell({
                 <User className="h-[1rem] w-[1rem]" />
               </span>
               <span className="text-left leading-tight">
-                <span className="block text-[0.72rem] font-semibold text-ds-ink">{t("login.as.dispatcher")}</span>
+                <span className="block text-[0.72rem] font-semibold text-ds-ink">{role === "admin" ? t("login.as.admin") : t("login.as.dispatcher")}</span>
                 <span className="block text-[0.6rem] text-ds-muted">{t("dispatcher.role")}</span>
               </span>
               <ChevronDown className="h-[0.9rem] w-[0.9rem] text-ds-muted" />

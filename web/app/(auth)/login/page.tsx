@@ -13,6 +13,7 @@ const ROLES: { role: DemoRole; icon: string }[] = [
   { role: "dispatcher", icon: "🎧" },
   { role: "hospital", icon: "🏥" },
   { role: "crew", icon: "🚑" },
+  { role: "admin", icon: "🛡️" },
 ];
 
 export default function LoginPage() {

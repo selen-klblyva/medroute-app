@@ -176,8 +176,8 @@ def test_stale_hospital_penalizes_ranking(client, auth, inc, session):
     to_proposed(client, auth, inc, session)
     assert client.post("/demo/stale-hospital", headers=auth("dispatcher")).status_code == 403
     h = client.post("/demo/stale-hospital", headers=auth("admin")).json()
-    assert h["name"] == C.HOSPITALS[0]["name"] and h["freshness"]["level"] == "yellow"
-    assert 19.5 <= h["freshness"]["minutes_ago"] <= 21
+    assert h["name"] == C.HOSPITALS[0]["name"] and h["freshness"]["level"] == "red"
+    assert 34.5 <= h["freshness"]["minutes_ago"] <= 36
     rec = client.get(f"/incidents/{inc.id}/recommendations", headers=auth("dispatcher")).json()["hospital"]
     stale = next(c for c in rec["candidates"] if c["id"] == h["id"])
     assert stale["freshness"]["penalty"] > 0 and not stale["recommended"]

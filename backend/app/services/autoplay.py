@@ -115,3 +115,38 @@ def status() -> dict:
     return {"running": STATE["running"], "incident_id": STATE["incident_id"],
             "step": STATE["step"], "error": STATE["error"], "banner": BANNER}
 
+
+
+# ------------------------------------------------------------------ demo script (docs/DEMO_SCRIPT.md)
+# Field steps the /demo panel may advance for the crew/hospital (their real roles, marked demo).
+# Dispatcher decisions are NEVER advanced here (R1): the panel waits for /dispatcher instead.
+FIELD_STEPS: dict[str, list[tuple[str, Callable]]] = {
+    "DISPATCHED": [("EN_ROUTE", _crew("EN_ROUTE")), ("ON_SCENE", _crew("ON_SCENE"))],
+    "EN_ROUTE": [("ON_SCENE", _crew("ON_SCENE"))],
+    "HOSPITAL_CONFIRMED": [("TRANSPORTING", _crew("TRANSPORTING"))],
+    "TRANSPORTING": [("ARRIVED", _crew("ARRIVED"))],
+    "ARRIVED": [("HANDED_OVER", _handover)],
+}
+
+# (key, owner) in script order. owner: demo = /demo button, dispatcher = /dispatcher, field = "Növbəti addım".
+SCRIPT = [
+    ("call", "demo"), ("dispatch", "dispatcher"), ("traffic", "demo"), ("on_scene", "field"),
+    ("vitals", "field"), ("stale", "demo"), ("decline", "demo"), ("confirm", "dispatcher"),
+    ("handover", "field"),
+]
+
+
+def has_vitals(session: Session, inc: Incident) -> bool:
+    return workflow.latest_vitals(session, inc) is not None
+
+
+def field_action(session: Session, inc: Incident) -> Optional[tuple[str, list[Callable]]]:
+    """What "Növbəti addım" would do now, or None when a dispatcher decision is pending."""
+    if workflow.pending_reroute(session, inc) is not None:
+        return None
+    if inc.status == "ON_SCENE" and not has_vitals(session, inc):
+        return "VITALS", [_vitals]
+    steps = FIELD_STEPS.get(inc.status)
+    if not steps:
+        return None
+    return steps[-1][0], [fn for _, fn in steps]

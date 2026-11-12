@@ -1,5 +1,5 @@
 /** Incident types + pure helpers shared by the citizen request screens. */
-export type Route = { points: [number, number][]; distance_km: number; eta_min: number; traffic?: string; to?: string };
+export type Route = { points: [number, number][]; distance_km: number; eta_min: number; traffic?: string; to?: string; jam?: boolean };
 export type Position = { lat: number; lng: number; progress: number; eta_remaining_min: number | null; phase: string; arrived?: boolean };
 export type Candidate = { id: number; code?: string; name?: string; distance_km?: number; eta_min?: number; reasons?: string[] };
 

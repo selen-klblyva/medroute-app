@@ -49,6 +49,8 @@ export type IncidentEvent = {
   type: string;
   status: string | null;
   actor_role: string;
+  /** Staff name (dispatcher/admin viewers only). */
+  actor_name?: string | null;
   timestamp: string;
   payload: Record<string, unknown> | null;
 };
@@ -85,15 +87,29 @@ export type IncidentDetail = IncidentSummary & {
   timeline: IncidentEvent[];
   sla: Sla[];
   vitals: Vitals[];
-  hospital_assignments: { id: number; hospital_id: number; status: string }[];
-  dispatch_decisions?: {
-    id: number; kind: "AMBULANCE" | "HOSPITAL"; recommended_id: number; chosen_id: number;
-    override_reason: string | null; created_at: string;
-    /** Ranking snapshot at decision time. */
-    scores: (Partial<AmbulanceCandidate> & { id: number; suitability_pct: number; rank?: number })[] | null;
+  hospital_assignments: {
+    id: number; hospital_id: number; status: string; hospital_name?: string | null;
+    decline_reason?: string | null; created_at?: string; updated_at?: string;
   }[];
+  dispatch_decisions?: Decision[];
+  durations?: { response_min: number | null; transport_min: number | null; total_min: number | null };
+  is_seeded?: boolean;
+  district?: string | null;
+  patient_sex?: string | null;
+  patient_age?: number | null;
+  cancelled_reason?: string | null;
+  preliminary_assessment?: Assessment | null;
   ambulance: (IncidentSummary["ambulance"] & { position?: Position; route?: Route | null }) | null;
   pending_reroute: RerouteSuggestion | null;
+};
+
+export type Decision = {
+  id: number; kind: "AMBULANCE" | "HOSPITAL"; recommended_id: number | null; chosen_id: number;
+  recommended_label?: string | null; chosen_label?: string | null; followed?: boolean;
+  override_reason: string | null; created_at: string; actor_name?: string | null;
+  chosen_reasons?: string[]; incident_id?: number; incident_code?: string | null;
+  /** Ranking snapshot at decision time. */
+  scores: (Partial<AmbulanceCandidate> & { id: number; suitability_pct: number; rank?: number; name?: string; reroute?: boolean })[] | null;
 };
 
 export type AmbulanceCandidate = {

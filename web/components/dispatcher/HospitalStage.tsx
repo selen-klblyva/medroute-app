@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { Check, ClipboardList, HeartPulse, Hospital, Info, Lock, Star, Stethoscope, UserPlus } from "lucide-react";
+import { Check, ClipboardList, Clock, HeartPulse, Hospital, Info, Lock, Star, Stethoscope, TriangleExclamationPoint, UserPlus } from "lucide-react";
 import { useState } from "react";
 import {
   SPECIALTY_CAPS, capitalize, fmtNum,
@@ -14,7 +14,7 @@ import Modal from "./Modal";
 const FRESH_CLASS = {
   green: "bg-ds-green-50 text-ds-green-dark",
   yellow: "bg-ds-amber-bg text-ds-amber-fg",
-  red: "bg-ds-red-100 text-ds-on-red",
+  red: "bg-ds-red text-white font-semibold", // > 30 min (R4): unmistakably red
 } as const;
 
 type ChipTone = "plain" | "red" | "amber";
@@ -95,11 +95,24 @@ export default function HospitalStage({ incident, recs, busy, onConfirm }: {
     fastest && special
       ? fastest.id === special.id
         ? t("dsp.hosp.diffSame")
-        : t("dsp.hosp.diff", {
+        : t("dsp.hosp.oneLine", {
+            fast: fastest.name,
+            spec: special.name,
             extra: special.capabilities.filter((c) => !fastest.capabilities.includes(c)).map(short).join(", ") || "—",
             min: fmtNum(Math.max(0, special.eta_min - fastest.eta_min), lang),
           })
       : null;
+
+  // (d) decline -> next suggestion; the dispatcher still confirms (R1).
+  const lastDecline = confirmedId == null
+    ? [...incident.hospital_assignments].filter((a) => a.status === "DECLINED")
+        .sort((a, b) => (a.updated_at ?? "").localeCompare(b.updated_at ?? "")).pop() ?? null
+    : null;
+  const nextRec = candidates.find((c) => c.id === recs.recommended_id) ?? null;
+  // (c) stale data that cost a hospital its rank.
+  const stale = confirmedId == null
+    ? candidates.filter((c) => c.eligible && !c.recommended && c.freshness.level !== "green")
+    : [];
 
   const specialty = (h: HospitalCandidate) => {
     if (h.missing_capabilities.length) return { text: t("dsp.hosp.spec.missing", { caps: h.missing_capabilities.map(short).join(", ") }), ok: false };
@@ -182,8 +195,8 @@ export default function HospitalStage({ incident, recs, busy, onConfirm }: {
               {t("dsp.hosp.title")} <span className="font-normal text-ds-body">{t("dsp.hosp.sub")}</span>
             </h3>
             {diff && (
-              <p className="ml-auto flex max-w-[22rem] items-start gap-[0.25rem] text-[0.5rem] leading-snug text-ds-muted" data-testid="labels-diff">
-                <Info className="mt-[0.05rem] h-[0.65rem] w-[0.65rem] shrink-0" strokeWidth={2} />
+              <p className="ml-auto flex max-w-[24rem] items-start gap-[0.25rem] text-[0.54rem] font-medium leading-snug text-ds-body" data-testid="labels-diff">
+                <Info className="mt-[0.05rem] h-[0.7rem] w-[0.7rem] shrink-0 text-ds-teal" strokeWidth={2} />
                 {diff}
               </p>
             )}
@@ -301,6 +314,35 @@ export default function HospitalStage({ incident, recs, busy, onConfirm }: {
               })}
             </tbody>
           </table>
+          {(lastDecline || stale.length > 0) && (
+            <div className="mt-[0.3rem] space-y-[0.2rem]">
+              {lastDecline && (
+                <p
+                  role="status"
+                  data-testid="decline-banner"
+                  className="flex items-center gap-[0.3rem] rounded-ds-chip border border-ds-red-200 bg-ds-red-100 px-[0.45rem] py-[0.2rem] text-[0.56rem] font-semibold text-ds-on-red transition-opacity"
+                >
+                  <TriangleExclamationPoint className="h-[0.75rem] w-[0.75rem] shrink-0" strokeWidth={2.2} />
+                  {nextRec
+                    ? t("dsp.hosp.declineBanner", { name: lastDecline.hospital_name ?? "—", reason: lastDecline.decline_reason ?? "—", next: nextRec.name })
+                    : t("dsp.hosp.declineNoNext", { name: lastDecline.hospital_name ?? "—", reason: lastDecline.decline_reason ?? "—" })}
+                </p>
+              )}
+              {stale.map((h) => (
+                <p
+                  key={h.id}
+                  data-testid={`stale-note-${h.id}`}
+                  data-level={h.freshness.level}
+                  className={`flex items-center gap-[0.3rem] rounded-ds-chip border px-[0.45rem] py-[0.2rem] text-[0.54rem] font-medium ${
+                    h.freshness.level === "red" ? "border-ds-red-200 bg-white text-ds-on-red" : "border-[#F1DFB5] bg-white text-ds-amber-fg"
+                  }`}
+                >
+                  <Clock className="h-[0.7rem] w-[0.7rem] shrink-0" strokeWidth={2.2} />
+                  {t("dsp.hosp.staleNote", { name: h.name, n: Math.round(h.freshness.minutes_ago) })}
+                </p>
+              ))}
+            </div>
+          )}
         </article>
 
         {locked && (

@@ -1,6 +1,7 @@
 "use client";
 
-import { ClipboardList, MapPin, Timer, TriangleExclamationPoint, User } from "lucide-react";
+import { ClipboardList, FileClock, MapPin, Timer, TriangleExclamationPoint, User } from "lucide-react";
+import Link from "next/link";
 import { capitalize, fmtNum, type IncidentDetail, type Sla } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
 import type { TKey } from "@/lib/i18n/az";
@@ -13,7 +14,7 @@ const SLA_TONE: Record<string, string> = {
 };
 
 /** SLA chip (SPEC §8.1): minutes computed by the API from incident_events. */
-function SlaChip({ sla }: { sla: Sla }) {
+export function SlaChip({ sla }: { sla: Sla }) {
   const { t, lang } = useI18n();
   const full = t(`dsp.sla.full.${sla.name}` as TKey);
   return (
@@ -57,6 +58,15 @@ export default function IncidentCard({ incident }: { incident: IncidentDetail })
       <header className="flex items-center gap-[0.4rem] border-b border-ds-red-200 bg-ds-red-100 px-[0.6rem] py-[0.28rem]">
         <TriangleExclamationPoint className="h-[0.95rem] w-[0.95rem] text-ds-red" strokeWidth={2} />
         <h3 className="text-[0.75rem] font-bold text-ds-red">{t(headerKey)}</h3>
+        <Link
+          href={`/incidents/${incident.id}`}
+          data-testid="incident-detail-link"
+          title={t("inc.detail.open")}
+          className="ml-auto flex items-center gap-[0.15rem] rounded-ds-chip px-[0.25rem] py-[0.05rem] text-[0.52rem] font-semibold text-ds-on-red hover:bg-ds-red-200"
+        >
+          <FileClock className="h-[0.7rem] w-[0.7rem]" strokeWidth={2} />
+          {t("inc.detail.short")}
+        </Link>
       </header>
       <div className="flex flex-1 flex-col px-[0.55rem] pb-[0.3rem] pt-[0.3rem]">
         <div className="pb-[0.25rem] text-[0.78rem] font-bold text-ds-ink" data-testid="incident-code">

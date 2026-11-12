@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.db import create_db, engine
 from app.models import User
 from app.routers import (
-    auth, citizen, city, crew, demo, dispatch, dispatcher, hospitals, incidents,
+    auth, citizen, city, crew, demo, dispatch, dispatcher, hospital_portal, hospitals, incidents,
 )
 
 
@@ -32,7 +32,8 @@ app.add_middleware(
     CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
     allow_methods=["*"], allow_headers=["*"],
 )
-for r in (auth, incidents, crew, dispatch, citizen, hospitals, dispatcher, city, demo):
+for r in (auth, incidents, crew, dispatch, citizen, hospital_portal, hospitals, dispatcher, city,
+          demo):
     app.include_router(r.router)
 
 

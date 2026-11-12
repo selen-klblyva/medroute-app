@@ -86,10 +86,16 @@ def record_vitals(session: Session, inc: Incident, values: dict, actor: Actor,
     """Crew vitals. The first vitals on scene trigger the system's hospital PROPOSAL."""
     if inc.status not in VITALS_STATUSES:
         raise WorkflowError(409, f"Vitals can be recorded only on scene (status: {inc.status})")
+    values = dict(values)
+    symptoms = values.pop("symptoms", None) or []
+    added = [x for x in dict.fromkeys(symptoms) if x not in (inc.symptoms or [])]
+    if added:  # crew-observed symptom chips refine the incident (feeds the assessment)
+        inc.symptoms = [*(inc.symptoms or []), *added]
+        session.add(inc)
     reading = VitalsReading(incident_id=inc.id, crew_user_id=actor.id, **values)
     session.add(reading)
-    record_event(session, inc, "VITALS_RECORDED", actor, {**values, **(extra or {})},
-                 at=reading.recorded_at)
+    payload = {**values, **({"symptoms": symptoms} if symptoms else {}), **(extra or {})}
+    record_event(session, inc, "VITALS_RECORDED", actor, payload, at=reading.recorded_at)
     session.flush()
     if inc.status == "ON_SCENE":
         propose_hospital(session, inc)
@@ -113,12 +119,15 @@ def propose_hospital(session: Session, inc: Incident, actor: Actor = SYSTEM,
         **(extra or {})})
 
 
+PENDING = ("PROPOSED", "ACCEPTED")  # proposal not yet confirmed by the dispatcher
+
+
 def _assignment(session: Session, inc: Incident, hospital_id: int,
-                status: Optional[str] = None) -> Optional[HospitalAssignment]:
+                statuses: Optional[tuple[str, ...]] = None) -> Optional[HospitalAssignment]:
     q = select(HospitalAssignment).where(HospitalAssignment.incident_id == inc.id,
                                          HospitalAssignment.hospital_id == hospital_id)
-    if status:
-        q = q.where(HospitalAssignment.status == status)
+    if statuses:
+        q = q.where(HospitalAssignment.status.in_(statuses))
     return session.exec(q.order_by(HospitalAssignment.id.desc())).first()
 
 
@@ -150,11 +159,11 @@ def confirm_hospital(session: Session, inc: Incident, hospital_id: int, actor: A
         transition(session, inc, "HOSPITAL_PROPOSED", actor, payload)
     now = utcnow()
     for a in session.exec(select(HospitalAssignment).where(
-            HospitalAssignment.incident_id == inc.id, HospitalAssignment.status == "PROPOSED",
+            HospitalAssignment.incident_id == inc.id, HospitalAssignment.status.in_(PENDING),
             HospitalAssignment.hospital_id != hospital_id)).all():
         a.status, a.decline_reason, a.updated_at = "DECLINED", SUPERSEDED, now
         session.add(a)
-    a = _assignment(session, inc, hospital_id, "PROPOSED") or HospitalAssignment(
+    a = _assignment(session, inc, hospital_id, PENDING) or HospitalAssignment(
         incident_id=inc.id, hospital_id=hospital_id)
     a.status, a.updated_at = "CONFIRMED", now
     session.add(a)
@@ -167,7 +176,7 @@ def decline_hospital(session: Session, inc: Incident, actor: Actor, reason: str,
     if inc.status != "HOSPITAL_PROPOSED" or not inc.hospital_id:
         raise WorkflowError(409, f"No pending hospital proposal (status: {inc.status})")
     hid = inc.hospital_id
-    a = _assignment(session, inc, hid, "PROPOSED")
+    a = _assignment(session, inc, hid, PENDING)
     if a is not None:
         a.status, a.decline_reason, a.updated_at = "DECLINED", reason, utcnow()
         session.add(a)
@@ -177,6 +186,66 @@ def decline_hospital(session: Session, inc: Incident, actor: Actor, reason: str,
     session.flush()
     transition(session, inc, "ON_SCENE", actor, {"hospital_id": hid, "reason": reason, **(extra or {})})
     return propose_hospital(session, inc, extra={"after_decline_of": hid})
+
+
+# ------------------------------------------------------------------ hospital portal
+HOSPITAL_ACTIVE = ("HOSPITAL_PROPOSED", "HOSPITAL_CONFIRMED", "TRANSPORTING", "ARRIVED")
+
+
+def _own_assignment(session: Session, inc: Incident, actor: Actor,
+                    hospital_id: Optional[int]) -> HospitalAssignment:
+    if actor.role != "hospital" or not hospital_id or inc.hospital_id != hospital_id:
+        raise WorkflowError(403, "Only the assigned hospital can do this")
+    if inc.status not in HOSPITAL_ACTIVE:
+        raise WorkflowError(409, f"No incoming patient for this hospital (status: {inc.status})")
+    a = _assignment(session, inc, hospital_id, ("PROPOSED", "ACCEPTED", "CONFIRMED"))
+    if a is None:
+        raise WorkflowError(409, "No active assignment for this hospital")
+    return a
+
+
+def accept_hospital(session: Session, inc: Incident, actor: Actor,
+                    hospital_id: Optional[int]) -> IncidentEvent:
+    """The hospital accepts the incoming patient (readiness). NOT the dispatcher's
+    confirmation (R1): the incident status is unchanged; an event is written."""
+    a = _own_assignment(session, inc, actor, hospital_id)
+    if accepted_event(session, inc, hospital_id) is not None:
+        raise WorkflowError(409, "Already accepted")
+    if a.status == "PROPOSED":
+        a.status = "ACCEPTED"
+    a.updated_at = utcnow()
+    session.add(a)
+    return record_event(session, inc, "HOSPITAL_ACCEPTED", actor, {"hospital_id": hospital_id})
+
+
+def accepted_event(session: Session, inc: Incident, hospital_id: int) -> Optional[IncidentEvent]:
+    for e in session.exec(select(IncidentEvent).where(
+            IncidentEvent.incident_id == inc.id, IncidentEvent.type == "HOSPITAL_ACCEPTED")).all():
+        if (e.payload or {}).get("hospital_id") == hospital_id:
+            return e
+    return None
+
+
+def update_checklist(session: Session, inc: Incident, actor: Actor, hospital_id: Optional[int],
+                     item: str, done: bool) -> IncidentEvent:
+    """Tick / untick a "Hazırlıq statusu" item; every change is a timestamped event."""
+    a = _own_assignment(session, inc, actor, hospital_id)
+    if accepted_event(session, inc, hospital_id) is None:
+        raise WorkflowError(409, "Accept the patient before preparing")
+    ev = record_event(session, inc, "CHECKLIST_UPDATED", actor,
+                      {"hospital_id": hospital_id, "item": item, "done": done})
+    a.checklist = {**(a.checklist or {}), item: {"done": done, "at": ev.timestamp.isoformat() + "Z"}}
+    a.updated_at = ev.timestamp
+    session.add(a)
+    return ev
+
+
+def hand_over(session: Session, inc: Incident, actor: Actor,
+              hospital_id: Optional[int]) -> IncidentEvent:
+    """"Xəstə təhvil alındı": the receiving hospital confirms the hand-over (ARRIVED -> HANDED_OVER)."""
+    if actor.role != "hospital" or not hospital_id or inc.hospital_id != hospital_id:
+        raise WorkflowError(403, "Only the receiving hospital can confirm the hand-over")
+    return transition(session, inc, "HANDED_OVER", actor, {"hospital_id": hospital_id})
 
 
 # ------------------------------------------------------------------ reroute

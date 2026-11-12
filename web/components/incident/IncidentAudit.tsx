@@ -25,7 +25,7 @@ function payloadSummary(e: IncidentEvent, t: ReturnType<typeof useI18n>["t"], la
 
 /** Full timeline (docs/design/04 vertical timeline): green check = done, red ring = current. */
 export function Timeline({ incident }: { incident: IncidentDetail }) {
-  const { t, tx, lang } = useI18n();
+  const { t, tx, lang, ts } = useI18n();
   const events = incident.timeline;
   const live = !incident.is_seeded && !LIVE_END.has(incident.status);
   return (
@@ -84,7 +84,7 @@ export function Timeline({ incident }: { incident: IncidentDetail }) {
 }
 
 function DecisionCard({ d }: { d: Decision }) {
-  const { t, lang } = useI18n();
+  const { t, lang, ts } = useI18n();
   const reroute = (d.scores ?? []).some((s) => s.reroute);
   const followed = d.followed ?? d.recommended_id === d.chosen_id;
   const ranking = [...(d.scores ?? [])].filter((s) => !s.reroute).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).slice(0, 3);
@@ -114,7 +114,7 @@ function DecisionCard({ d }: { d: Decision }) {
         </div>
       </div>
       {d.override_reason && (
-        <p className="mt-[0.3rem] text-[0.58rem] text-ds-on-red"><b>{t("inc.dec.reason")}:</b> {d.override_reason}</p>
+        <p className="mt-[0.3rem] text-[0.58rem] text-ds-on-red"><b>{t("inc.dec.reason")}:</b> {ts(d.override_reason)}</p>
       )}
       {d.chosen_reasons && d.chosen_reasons.length > 0 && (
         <div className="mt-[0.3rem]">
@@ -122,7 +122,7 @@ function DecisionCard({ d }: { d: Decision }) {
           <ul className="mt-[0.1rem] space-y-[0.05rem]">
             {d.chosen_reasons.slice(0, 4).map((r) => (
               <li key={r} className="flex items-start gap-[0.2rem] text-[0.54rem] leading-snug text-ds-body">
-                <Check className="mt-[0.08rem] h-[0.55rem] w-[0.55rem] shrink-0 text-ds-green" strokeWidth={3} /> {r}
+                <Check className="mt-[0.08rem] h-[0.55rem] w-[0.55rem] shrink-0 text-ds-green" strokeWidth={3} /> {ts(r)}
               </li>
             ))}
           </ul>
@@ -177,7 +177,7 @@ function vitalTone(v: Vitals) {
 }
 
 export function VitalsTable({ incident }: { incident: IncidentDetail }) {
-  const { t, lang } = useI18n();
+  const { t, lang, ts } = useI18n();
   const th = "px-[0.35rem] py-[0.3rem] text-left text-[0.54rem] font-semibold text-ds-ink";
   const td = "border-t border-ds-divider px-[0.35rem] py-[0.3rem] text-[0.6rem] tabular-nums text-ds-body";
   return (
@@ -208,7 +208,7 @@ export function VitalsTable({ incident }: { incident: IncidentDetail }) {
                   <td className={`${td} ${hi(tone.pulse)}`}>{v.pulse ?? "—"}{v.pulse != null && t("dsp.vital.perMin")}</td>
                   <td className={`${td} ${tone.spo2 ? "font-semibold text-ds-amber-fg" : ""}`}>{v.spo2 != null ? `${v.spo2}%` : "—"}</td>
                   <td className={`${td} ${hi(tone.temp)}`}>{v.temp != null ? `${fmtNum(v.temp, lang)}°C` : "—"}</td>
-                  <td className={td}>{v.assessment ? capitalize(v.assessment) : "—"}</td>
+                  <td className={td}>{v.assessment ? capitalize(ts(v.assessment)) : "—"}</td>
                 </tr>
               );
             })}
@@ -227,7 +227,7 @@ const ASG_PILL: Record<string, string> = {
 };
 
 export function HospitalAssignment({ incident }: { incident: IncidentDetail }) {
-  const { t, tx, lang } = useI18n();
+  const { t, tx, lang, ts } = useI18n();
   const decision = [...(incident.dispatch_decisions ?? [])].reverse().find((d) => d.kind === "HOSPITAL");
   const assessment = incident.vitals[incident.vitals.length - 1]?.assessment || incident.preliminary_assessment?.assessment;
   const required = incident.preliminary_assessment?.required_capabilities ?? [];
@@ -254,7 +254,7 @@ export function HospitalAssignment({ incident }: { incident: IncidentDetail }) {
           {assessment && (
             <p className="flex items-start gap-[0.3rem] text-[0.6rem] text-ds-body">
               <ClipboardList className="mt-[0.05rem] h-[0.75rem] w-[0.75rem] shrink-0 text-ds-ink" strokeWidth={1.8} />
-              <span><b className="text-ds-ink">{t("inc.hosp.assessment")}:</b> {capitalize(assessment)}</span>
+              <span><b className="text-ds-ink">{t("inc.hosp.assessment")}:</b> {capitalize(ts(assessment))}</span>
             </p>
           )}
           {required.length > 0 && (
@@ -270,7 +270,7 @@ export function HospitalAssignment({ incident }: { incident: IncidentDetail }) {
             <ul className="space-y-[0.05rem]">
               {decision.chosen_reasons.slice(0, 4).map((r) => (
                 <li key={r} className="flex items-start gap-[0.2rem] text-[0.56rem] leading-snug text-ds-body">
-                  <Check className="mt-[0.08rem] h-[0.55rem] w-[0.55rem] shrink-0 text-ds-green" strokeWidth={3} /> {r}
+                  <Check className="mt-[0.08rem] h-[0.55rem] w-[0.55rem] shrink-0 text-ds-green" strokeWidth={3} /> {ts(r)}
                 </li>
               ))}
             </ul>

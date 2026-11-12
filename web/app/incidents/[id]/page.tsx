@@ -22,7 +22,7 @@ import { usePolling } from "@/lib/usePolling";
  * response and transport time (computed by the API from incident_events, never stored).
  */
 export default function IncidentDetailPage() {
-  const { t, lang } = useI18n();
+  const { t, tx, lang } = useI18n();
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
   const list = usePolling<IncidentSummary[]>("/incidents");
@@ -102,7 +102,7 @@ export default function IncidentDetailPage() {
                   </dd>
                   <ClipboardList className="h-[0.85rem] w-[0.85rem] text-ds-body" strokeWidth={1.8} />
                   <dt className="font-semibold text-ds-ink">{t("dsp.inc.symptoms")}</dt>
-                  <dd className="text-ds-body">{capitalize(inc.symptoms.join(", "))}</dd>
+                  <dd className="text-ds-body">{capitalize(inc.symptoms.map((s) => tx("sym", s)).join(", "))}</dd>
                   <Truck className="h-[0.85rem] w-[0.85rem] text-ds-red" strokeWidth={1.8} />
                   <dt className="font-semibold text-ds-ink">{t("inc.ambulance")}</dt>
                   <dd className="font-semibold text-ds-ink" data-testid="incident-ambulance">{inc.ambulance ? `${inc.ambulance.code} (${inc.ambulance.type})` : "—"}</dd>

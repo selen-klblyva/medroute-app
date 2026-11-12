@@ -20,7 +20,7 @@ const SHOWN = (e: Incident["timeline"][number]) =>
  */
 export default function HistoryDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, tx } = useI18n();
+  const { t, tx, ts } = useI18n();
   const [fallback, setFallback] = useState<string | null>(null);
   const { data: inc, offline, retry } = usePolling<Incident>(id ? `/incidents/${id}?profile=false` : null, 10000);
   const months = t("months").split(",");
@@ -40,10 +40,12 @@ export default function HistoryDetail() {
     return e.status === "DISPATCHED" && e.type === "STATUS_CHANGE" && inc.ambulance ? `${base} (${inc.ambulance.code})` : base;
   };
   const vit = inc.vitals?.[inc.vitals.length - 1];
-  const assessment = vit?.assessment || inc.preliminary_assessment?.assessment || null;
+  const rawAssessment = vit?.assessment || inc.preliminary_assessment?.assessment || null;
+  const assessment = rawAssessment ? ts(rawAssessment) : null;
   const hd = (inc.dispatch_decisions ?? []).filter((d) => d.kind === "HOSPITAL").pop();
-  const reasons = hd?.override_reason ? [hd.override_reason]
-    : (chosen(inc, "HOSPITAL")?.reasons ?? []).filter((r) => !r.startsWith("Məlumat ")).slice(0, 3);
+  // Freshness lines ("Məlumat təzədir/köhnədir …") are live-ops detail, not a reason for the citizen.
+  const reasons = (hd?.override_reason ? [hd.override_reason]
+    : (chosen(inc, "HOSPITAL")?.reasons ?? []).filter((r) => !r.startsWith("Məlumat ")).slice(0, 3)).map(ts);
   const response = legMinutes(inc, "CREATED", "ON_SCENE");
   const transport = legMinutes(inc, "TRANSPORTING", "ARRIVED");
   const k = inc.status === "CANCELLED" ? "cancelled" : DONE.includes(inc.status) ? "done" : "active";

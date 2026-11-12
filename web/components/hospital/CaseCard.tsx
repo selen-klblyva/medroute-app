@@ -31,7 +31,7 @@ export default function CaseCard({
   onCheck: (item: ChecklistItem, done: boolean) => void;
   onHandOver: () => void;
 }) {
-  const { t, tx, lang } = useI18n();
+  const { t, tx, lang, ts } = useI18n();
   const [open, setOpen] = useState(true);
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
@@ -83,7 +83,7 @@ export default function CaseCard({
             <MapPin className="h-[0.8rem] w-[0.8rem] shrink-0 text-ds-red" strokeWidth={2.2} />
             <span className="min-w-0">
               {capitalize(symptoms)}
-              {assessment && <span className="text-ds-muted"> ({assessment.assessment})</span>}
+              {assessment && <span className="text-ds-muted"> ({ts(assessment.assessment)})</span>}
             </span>
           </p>
           {etaText && (
@@ -163,7 +163,7 @@ export default function CaseCard({
             <Row icon={ClipboardCheck} label={t("hp.assessment")}>
               {assessment ? (
                 <>
-                  <span className="font-semibold text-ds-ink">{capitalize(assessment.assessment)}</span>
+                  <span className="font-semibold text-ds-ink">{capitalize(ts(assessment.assessment))}</span>
                   <span className="text-ds-muted"> · {t("hp.assessmentNote")}</span>
                 </>
               ) : (

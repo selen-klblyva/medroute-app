@@ -39,7 +39,7 @@ export default function AmbulanceComparison({ incident, recs, ambulances, busy, 
   busy: boolean;
   onDispatch: DispatchFn;
 }) {
-  const { t, lang } = useI18n();
+  const { t, lang, ts } = useI18n();
   const [whyOpen, setWhyOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
@@ -266,7 +266,7 @@ export default function AmbulanceComparison({ incident, recs, ambulances, busy, 
           {why.reasons.map((r) => (
             <li key={r} className="flex gap-[0.3rem]">
               <Check className="mt-[0.1rem] h-[0.7rem] w-[0.7rem] shrink-0 text-ds-green" strokeWidth={3} />
-              {r}
+              {ts(r)}
             </li>
           ))}
         </ul>
@@ -279,7 +279,7 @@ export default function AmbulanceComparison({ incident, recs, ambulances, busy, 
             {rec.reasons.map((r) => (
               <li key={r} className="flex gap-[0.3rem]">
                 <Check className="mt-[0.1rem] h-[0.7rem] w-[0.7rem] shrink-0 text-ds-green" strokeWidth={3} />
-                {r}
+                {ts(r)}
               </li>
             ))}
           </ul>

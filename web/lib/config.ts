@@ -1,6 +1,8 @@
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 /** Shared polling interval (SPEC R7: 1.5 s, no WebSocket). */
 export const POLL_MS = Number(process.env.NEXT_PUBLIC_POLL_MS) || 1500;
+/** All clocks show Baku time (UTC+4) whatever the laptop timezone: canonical 09:41 stays 09:41. */
+export const BAKU_TZ = "Asia/Baku";
 
 export type DemoRole = "dispatcher" | "hospital" | "crew" | "admin";
 

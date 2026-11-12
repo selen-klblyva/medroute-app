@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import az, { type TKey } from "./az";
 import en from "./en";
+import { trServer } from "./server";
 
 export type Lang = "az" | "en";
 export const LANGS: Lang[] = ["az", "en"];
@@ -15,6 +16,8 @@ type Ctx = {
   t: (key: TKey, vars?: Record<string, string | number>) => string;
   /** Translate a dynamic key such as `status.${s}`; falls back to the raw value. */
   tx: (prefix: string, value: string) => string;
+  /** Translate backend-generated text (reasons, assessments); az returns it unchanged. */
+  ts: (text: string) => string;
 };
 
 const I18nContext = createContext<Ctx | null>(null);
@@ -44,7 +47,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       return s;
     };
     const tx: Ctx["tx"] = (prefix, v) => (dict as Record<string, string>)[`${prefix}.${v}`] ?? v;
-    return { lang, setLang, t, tx };
+    const ts: Ctx["ts"] = (text) => trServer(text, lang);
+    return { lang, setLang, t, tx, ts };
   }, [lang, setLang]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

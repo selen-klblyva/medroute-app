@@ -2,6 +2,7 @@
 
 import type { Info } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
+import { BAKU_TZ } from "@/lib/config";
 
 /** Card + header anatomy shared by the audit pages (same tokens as 03 cards / city cards). */
 export const card = "rounded-ds-card border border-ds-border bg-white p-[0.75rem] shadow-ds-card";
@@ -63,14 +64,14 @@ export function DemoBadge() {
 export function fmtDateTime(iso: string | null | undefined, lang: Lang): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString(lang === "az" ? "az-Latn-AZ" : "en-GB", {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: BAKU_TZ,
   });
 }
 
 export function fmtTimeSec(iso: string | null | undefined, lang: Lang): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString(lang === "az" ? "az-Latn-AZ" : "en-GB", {
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: BAKU_TZ,
   });
 }
 

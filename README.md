@@ -13,7 +13,32 @@ Spec: [`docs/SPEC.md`](docs/SPEC.md) · Working rules: [`CLAUDE.md`](CLAUDE.md)
 | `web/` | Next.js App Router + TypeScript + Tailwind + Leaflet (port 3000): dispatcher, crew, hospital, /city, /demo |
 | `mobile/` | Expo + expo-router + TypeScript: citizen app |
 
-## Run on Windows (PowerShell)
+## Demo day (one command)
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1            # reset DB + seed + start backend :8000 and web :3000
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -AutoPlay  # ... and play MR-2026-0148 hands-free
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Lan       # web calls the API via the laptop IP (open the web from another device)
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Mobile    # ... and open Expo in a new window
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Stop      # stop everything
+```
+On a clean clone, the first run creates `.env` (random JWT secret + one demo password), `mobile\.env` and `backend\.venv` (py -3.12), and installs web dependencies (a few minutes). It prints every URL, including the **laptop IP** for the phone. Logs: `.tools\logs\`.
+
+Checklist for the day:
+1. Run the Windows Firewall rule (step 6 below) once, and connect the laptop and phone to the same network (phone hotspot is the safest).
+2. Run `scripts\demo.ps1 -Mobile`, then open `http://<laptop-IP>:8000/` in the phone browser: it should return the MedRoute JSON.
+3. Open `/dispatcher` on the laptop and `/demo` in a second tab (Reset · Auto-play · Traffic jam · Stale hospital · Hospital decline).
+4. If the venue network drops, everything still runs on localhost. Map tiles fall back to a grid, and the pages show "Yenidən qoşulur…" and retry on their own.
+
+Accounts: `citizen@medroute.demo`, `dispatcher@medroute.demo`, `hospital@medroute.demo`, `crew@medroute.demo`, `admin@medroute.demo`. Passwords are in `.env` (`DEMO_PASSWORD_*`). Security notes: [`docs/SECURITY.md`](docs/SECURITY.md).
+
+## Final checklist (P9)
+| | |
+|---|---|
+| **Works** | Citizen report → dispatcher confirms the Smart Recommendation ambulance (A-127, one-click "Sürətli təsdiq") → crew statuses + vitals → hospital ranking 12/14/17 min → hospital accept, checklist, hand-over. Also: audit trail and access log, /city, the impact card, /demo (reset, auto-play, jam, stale, decline), az/en, 1.5 s polling with an auto-retry badge, and the map grid fallback. |
+| **Simulated** | All data: patients, hospitals (DEMO badge), beds, traffic and ambulance positions (time along precomputed polylines, `DEMO_SPEED`), the 30 city incidents, and the impact numbers ("simulyasiya nəticəsidir"). No real 103/TƏBİB data or integration. |
+| **Known issues** | Demo login passwords are inlined in the web bundle (demo only). Plain HTTP on the LAN. Proper names, addresses and the mandatory bilingual footer stay Azerbaijani in English mode, and a crew's free-text note is shown as typed. If the laptop IP changes mid-demo, rerun the script. Running `demo.ps1` with its output piped (not in a console) keeps the pipe open because the servers inherit it. |
+
+## Manual setup (PowerShell)
 
 ### 1. Configure
 ```powershell
@@ -75,4 +100,4 @@ cd web; npx tsc --noEmit
 cd mobile; npx tsc --noEmit
 ```
 
-Demo accounts (one per role: citizen, dispatcher, hospital, crew, admin) are created by the seed script and listed here once implemented.
+Demo accounts: see **Demo day** above (created by `python -m app.seed`).

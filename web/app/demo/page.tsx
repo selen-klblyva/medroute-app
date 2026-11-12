@@ -7,6 +7,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { card, CardHeader } from "@/components/incident/ui";
 import Footer from "@/components/ui/Footer";
+import ConnectionBadge from "@/components/ui/ConnectionBadge";
 import LanguageSwitch from "@/components/ui/LanguageSwitch";
 import { ApiError, apiFetch, requestToken } from "@/lib/api";
 import { DEMO_ACCOUNTS, POLL_MS } from "@/lib/config";
@@ -51,6 +52,7 @@ export default function DemoPage() {
   const { t, tx } = useI18n();
   const [authError, setAuthError] = useState<string | null>(null);
   const [state, setState] = useState<DemoState | null>(null);
+  const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState<ActionKey | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const tokenRef = useRef<string | null>(null);
@@ -79,7 +81,9 @@ export default function DemoPage() {
     }
     try {
       setState(await apiFetch<DemoState>("/demo/state", {}, tokenRef.current));
+      setOffline(false);
     } catch (e) {
+      setOffline(!(e instanceof ApiError)); // network down -> badge; polling keeps retrying
       // 401 also happens for a moment during Reset (users are re-seeded): drop the token, re-login next tick.
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         sessionStorage.removeItem(TOKEN_KEY);
@@ -158,7 +162,7 @@ export default function DemoPage() {
         <span className="ml-[0.75rem] flex items-center gap-[0.3rem] rounded-full bg-ds-amber-bg px-[0.6rem] py-[0.2rem] text-[0.62rem] font-semibold text-ds-amber-fg">
           <FlaskConical className="h-[0.8rem] w-[0.8rem]" /> {t("demo.hidden")}
         </span>
-        <div className="ml-auto"><LanguageSwitch /></div>
+        <div className="ml-auto flex items-center gap-[0.5rem]"><ConnectionBadge reconnecting={offline} /><LanguageSwitch /></div>
       </header>
 
       <main className="flex-1 bg-ds-dispatcher p-[0.75rem]" data-testid="demo-page">

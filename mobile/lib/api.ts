@@ -1,7 +1,12 @@
 import { API_URL, CITIZEN_ACCOUNT } from "./config";
 
-// Session lives in memory for the demo (re-login happens on the start screen).
+// Session lives in memory for the demo. It is (re)created by loginCitizen() on the
+// start screen, and transparently on a 401 (page refresh on a deep route, backend
+// restart, re-seed): one shared login at a time, then the request is retried once.
 let token: string | null = null;
+let loginInFlight: Promise<{ full_name: string }> | null = null;
+
+const LOGIN_PATH = "/auth/login";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -9,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}, timeoutMs = 6000): Promise<T> {
+async function rawFetch<T>(path: string, init: RequestInit, timeoutMs: number, authToken: string | null): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -18,7 +23,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, timeoutM
       signal: ctrl.signal,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         ...(init.headers as Record<string, string> | undefined),
       },
     });
@@ -38,12 +43,38 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, timeoutM
   }
 }
 
-export async function loginCitizen(): Promise<{ full_name: string }> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}, timeoutMs = 6000): Promise<T> {
+  const sentToken = token;
+  try {
+    return await rawFetch<T>(path, init, timeoutMs, sentToken);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401 || path === LOGIN_PATH) throw e;
+    // Another request may already have refreshed the token; only log in if it is unchanged.
+    if (token === sentToken) await loginCitizen();
+    return rawFetch<T>(path, init, timeoutMs, token);
+  }
+}
+
+export function loginCitizen(): Promise<{ full_name: string }> {
+  if (!loginInFlight) {
+    loginInFlight = doLogin().finally(() => {
+      loginInFlight = null;
+    });
+  }
+  return loginInFlight;
+}
+
+async function doLogin(): Promise<{ full_name: string }> {
   if (!CITIZEN_ACCOUNT.password) throw new ApiError(0, "EXPO_PUBLIC_DEMO_PASSWORD_CITIZEN missing");
-  const data = await apiFetch<{ access_token: string; user: { full_name: string } }>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email: CITIZEN_ACCOUNT.email, password: CITIZEN_ACCOUNT.password }),
-  });
+  const data = await rawFetch<{ access_token: string; user: { full_name: string } }>(
+    LOGIN_PATH,
+    {
+      method: "POST",
+      body: JSON.stringify({ email: CITIZEN_ACCOUNT.email, password: CITIZEN_ACCOUNT.password }),
+    },
+    6000,
+    null,
+  );
   token = data.access_token;
   return data.user;
 }

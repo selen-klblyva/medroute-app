@@ -1,0 +1,70 @@
+/** Incident types + pure helpers shared by the citizen request screens. */
+export type Route = { points: [number, number][]; distance_km: number; eta_min: number; traffic?: string; to?: string };
+export type Position = { lat: number; lng: number; progress: number; eta_remaining_min: number | null; phase: string; arrived?: boolean };
+export type Candidate = { id: number; code?: string; name?: string; distance_km?: number; eta_min?: number; reasons?: string[] };
+
+export type Incident = {
+  id: number;
+  code: string;
+  status: string;
+  priority: string;
+  symptoms: string[];
+  address: string;
+  lat: number;
+  lng: number;
+  created_at: string;
+  is_seeded: boolean;
+  cancelled_reason: string | null;
+  ambulance: { id: number; code: string; type: string; position?: Position; route?: Route | null } | null;
+  hospital: { id: number; name: string; district?: string; is_demo: boolean } | null;
+  timeline: { id: number; status: string; type: string; timestamp: string }[];
+  hospital_assignments?: { hospital_id: number; status: string }[];
+  dispatch_decisions?: { kind: string; chosen_id: number; scores: Candidate[] }[];
+  eta_to_hospital: { minutes: number; live: boolean; arrived: boolean } | null;
+  allowed_transitions: string[];
+};
+
+export const FLOW = [
+  "CREATED", "DISPATCHED", "EN_ROUTE", "ON_SCENE", "HOSPITAL_PROPOSED",
+  "HOSPITAL_CONFIRMED", "TRANSPORTING", "ARRIVED", "HANDED_OVER", "CLOSED",
+] as const;
+
+/** Index in the main flow (-1 for CANCELLED). */
+export const stageOf = (status: string) => FLOW.indexOf(status as (typeof FLOW)[number]);
+export const reached = (inc: Incident, status: string) => stageOf(inc.status) >= stageOf(status);
+/** SPEC §4: cancel allowed from CREATED, DISPATCHED, EN_ROUTE. */
+export const canCancel = (inc: Incident) => ["CREATED", "DISPATCHED", "EN_ROUTE"].includes(inc.status);
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const hhmm = (iso: string) => {
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+/** Mockup format "10 noyabr 2026, 09:41" (manual: Intl "az" data is not guaranteed on Hermes). */
+export const longDate = (iso: string, months: string[], sep = ", ") => {
+  const d = new Date(iso);
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}${sep}${hhmm(iso)}`;
+};
+/** AZ decimal comma: 4.0 → "4,0". */
+export const dec = (n: number, digits = 1) => n.toFixed(digits).replace(".", ",");
+
+/** First event that reached `status` (live incidents only carry real timestamps). */
+export const eventAt = (inc: Incident, status: string) => inc.timeline.find((e) => e.status === status)?.timestamp;
+
+/** Five citizen-facing steps (DESIGN_SYSTEM §4.3). */
+export const STEPS = [
+  { key: "step.received", status: "CREATED" },
+  { key: "step.assigned", status: "DISPATCHED" },
+  { key: "step.enroute", status: "EN_ROUTE" },
+  { key: "step.onscene", status: "ON_SCENE" },
+  { key: "step.hospital", status: "ARRIVED" },
+] as const;
+
+export function chosen(inc: Incident, kind: "AMBULANCE" | "HOSPITAL"): Candidate | undefined {
+  const decisions = (inc.dispatch_decisions ?? []).filter((d) => d.kind === kind);
+  const d = decisions[decisions.length - 1];
+  return d?.scores?.find((c) => c.id === d.chosen_id);
+}
+
+/** Hospital card is shown only once the dispatcher confirmed it (HOSPITAL_CONFIRMED and later). */
+export const hospitalConfirmed = (inc: Incident) => !!inc.hospital && reached(inc, "HOSPITAL_CONFIRMED");

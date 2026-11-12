@@ -1,14 +1,27 @@
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { POLL_MS } from "./config";
 
-/** Polls `path` every `intervalMs` (default 1.5 s); keeps retrying on failure. */
+/**
+ * Polls `path` every 1.5 s (SPEC R7) while the screen is focused; keeps retrying on failure.
+ * `offline` turns true after a failed request and back to false on the next success.
+ */
 export function usePolling<T>(path: string | null, intervalMs: number = POLL_MS) {
   const [data, setData] = useState<T | null>(null);
-  const [reconnecting, setReconnecting] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [focused, setFocused] = useState(true);
+  const [kick, setKick] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
 
   useEffect(() => {
-    if (!path) return;
+    if (!path || !focused) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = async () => {
@@ -17,9 +30,9 @@ export function usePolling<T>(path: string | null, intervalMs: number = POLL_MS)
         const next = await apiFetch<T>(path);
         if (cancelled) return;
         setData(next);
-        setReconnecting(false);
+        setOffline(false);
       } catch {
-        if (!cancelled) setReconnecting(true);
+        if (!cancelled) setOffline(true);
       }
       // Fixed rate: request latency counts toward the interval.
       if (!cancelled) timer = setTimeout(run, Math.max(0, intervalMs - (Date.now() - started)));
@@ -29,7 +42,8 @@ export function usePolling<T>(path: string | null, intervalMs: number = POLL_MS)
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [path, intervalMs]);
+  }, [path, intervalMs, focused, kick]);
 
-  return { data, reconnecting };
+  const retry = useCallback(() => setKick((k) => k + 1), []);
+  return { data, offline, retry, setData };
 }

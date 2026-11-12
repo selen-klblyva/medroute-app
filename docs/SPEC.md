@@ -1,6 +1,6 @@
 # MedRoute — Product & Technical Specification
 
-> Hackathon demo. **Source of truth** for all tasks. Design images in `docs/design/` were read once and summarized in §12; do not re-read them.
+> Hackathon demo. **Source of truth** for all tasks. Visual details live in `docs/DESIGN_SYSTEM.md` (tokens, per-screen inventory, deviations); for UI work open the design images named in the task. Rules in §2 override the mockups.
 
 ## 1. Product
 
@@ -95,11 +95,18 @@ HOSPITAL_CONFIRMED → TRANSPORTING → ARRIVED → HANDED_OVER → CLOSED
 | 10:13 | handed over |
 
 **Hospitals (demo names, DEMO badge)**
-| Name | Beds | ETA | Capabilities | Label |
-|---|---|---|---|---|
-| Bakı Klinik Tibbi Mərkəz | 4 | 7 min | oxygen, monitoring, ECG, resuscitation, cardiology | **"Ən sürətli uyğun"** |
-| Mərkəzi Klinika Xəstəxanası | 2 | 11 min | oxygen, monitoring, ECG, resuscitation, cardiology | — |
-| Respublika Kardiologiya Mərkəzi | 6 | 14 min | all of the above + angiography | **"Ən ixtisaslaşmış"** |
+| Name | Beds | Distance | ETA (scene → hospital) | Capabilities | Label |
+|---|---|---|---|---|---|
+| Bakı Klinik Tibbi Mərkəz | 4 | 4.2 km | 12 min | oxygen, monitoring, ECG, resuscitation, cardiology | **"Ən sürətli uyğun"** |
+| Respublika Kardiologiya Mərkəzi | 6 | 6.8 km | 14 min | all of the above + angiography | **"Ən ixtisaslaşmış"** |
+| Mərkəzi Klinika Xəstəxanası | 2 | 7.4 km | 17 min | oxygen, monitoring, ECG, resuscitation, cardiology | — |
+
+### 6.1 Canonical decision: hospital ETAs = 12 / 14 / 17 min
+- **Bakı Klinik 12** ("Ən sürətli uyğun"), **Respublika Kardiologiya 14** ("Ən ixtisaslaşmış"), **Mərkəzi Klinika 17**.
+- Why: the canonical timeline has transport 09:58 → 10:10 = **12 min**, and 3 of the 4 mockups show 12 min for the chosen hospital (01 "12 min", 02 "Təxminən 12 dəq", 04 "ETA: 12 dəq"). Mockup 03 (7/11/14) is superseded.
+- Beds stay **4 / 6 / 2**. Ambulance ETAs (**12 / 7 / 9**) are unchanged.
+- Bakı Klinik distance 4.2 km so approach (A-127, 4.0 km) + transport = **8,2 km** "Ümumi məsafə" (mockup 02).
+- Single source: `backend/app/canonical.py` (tested in `tests/test_seed.py`).
 
 **Citizen history seed**
 - MR-2026-0112: nəfəs çətinliyi, completed, full event timeline.
@@ -165,7 +172,7 @@ Duplicate-call merging, mass-casualty mode, SMS fallback, Russian language, fami
 | Part | Stack |
 |---|---|
 | `backend/` | Python 3.11+, FastAPI, SQLModel, SQLite, JWT (python-jose), passlib, pytest |
-| `web/` | Next.js App Router, TypeScript, Tailwind, Leaflet/react-leaflet. Routes: /login, /dispatcher, /crew, /hospital, /city, /demo |
+| `web/` | Next.js App Router, TypeScript, Tailwind, Leaflet/react-leaflet. Routes: /login, **/dispatcher** (not /dispatch), /crew, /hospital, /city, /demo |
 | `mobile/` | Expo + expo-router, TypeScript, react-native-svg |
 
 - Polling interval: 1.5 s (shared constant on each client).
@@ -174,7 +181,8 @@ Duplicate-call merging, mass-casualty mode, SMS fallback, Russian language, fami
 - i18n: az (default) + en dictionaries per client.
 
 ## 12. Visual reference (summary of docs/design)
-- Light UI: white background, red primary **#D32F2F**, green success **#1F9D6B**, soft red/pink accents, rounded cards, subtle shadows.
+> Authoritative tokens, per-screen inventories and the Deviations table are in **`docs/DESIGN_SYSTEM.md`** (colours sampled from the images with Pillow). This section is a short summary only.
+- Light UI: near-white background, red primary (sampled **#DA2833**), green success (sampled **#0FA04F**, teal **#027A70**), soft red/pink accents, rounded cards, subtle shadows.
 - Dispatcher center: **dark navy** sidebar/header. Layout: KPI tiles (aktiv çağırışlar, yolda olan ambulanslar, gözləyən xəstələr, orta çatma vaxtı); stage stepper; "1-ci mərhələ" (incident card + map + ambulance comparison table: Ambulans, Məsafə, ETA, Yol vəziyyəti, Status, Uyğunluq); "2-ci mərhələ" (clinical state + vitals chips + required equipment chips + hospital ranking table: İxtisas uyğunluğu, Avadanlıq, Boş yer, Qəbul imkanı, Çatma vaxtı, Status); big green "Xəstəxananı təsdiqlə" button.
 - Mobile citizen: home "Təcili tibbi yardım çağırın" with "Özüm üçün / Başqası üçün", red CTA "Təcili yardım çağır", current location card; 3-step report (Məlumatlar → Lokasiya → Təsdiq); confirmed screen with green check; "Canlı izləmə" with ETA and a "103 ilə əlaqə" button; "Xəstəxana və müalicə"; "Müraciətlər tarixçəsi" with tabs Hamısı/Tamamlanmış/Ləğv edilmiş and status pills. Bottom tabs: Əsas, Müraciətlər, Profil.
 - Hospital portal: dark header, incoming cases list, case card (MR code, complaint, ETA, ambulance) + "Preparation Status" checklist with green checks.

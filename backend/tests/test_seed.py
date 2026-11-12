@@ -32,8 +32,18 @@ def test_hospitals_and_routes(session):
     assert "angiography" not in hs["Mərkəzi Klinika Xəstəxanası"].capabilities
     assert all(h.is_demo and h.updated_at for h in hs.values())
     etas = {name: C.hospital_route(name)["eta_min"] for name in hs}
-    assert etas == {"Bakı Klinik Tibbi Mərkəz": 7, "Mərkəzi Klinika Xəstəxanası": 11,
-                    "Respublika Kardiologiya Mərkəzi": 14}
+    assert etas == {"Bakı Klinik Tibbi Mərkəz": 12, "Respublika Kardiologiya Mərkəzi": 14,
+                    "Mərkəzi Klinika Xəstəxanası": 17}
+    # canonical timeline: transporting 09:58 -> arrived 10:10 = Bakı Klinik ETA
+    t = dict((s, hm) for hm, s in C.CANONICAL_TIMELINE)
+    mins = lambda hm: int(hm[:2]) * 60 + int(hm[3:])
+    assert mins(t["ARRIVED"]) - mins(t["TRANSPORTING"]) == etas["Bakı Klinik Tibbi Mərkəz"]
+    labels = {h["name"]: h["label"] for h in C.HOSPITALS}
+    assert labels["Bakı Klinik Tibbi Mərkəz"] == "Ən sürətli uyğun"
+    assert labels["Respublika Kardiologiya Mərkəzi"] == "Ən ixtisaslaşmış"
+    # approach (A-127) + transport = 8,2 km "Ümumi məsafə" shown on mobile
+    assert round(C.approach_route("A-127")["distance_km"] + C.hospital_route(
+        "Bakı Klinik Tibbi Mərkəz")["distance_km"], 1) == 8.2
     assert all(len(C.hospital_route(n)["points"]) >= 15 for n in hs)
 
 

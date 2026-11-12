@@ -31,9 +31,14 @@ class WorkflowError(Exception):
         self.status_code, self.detail = status_code, detail
 
 
+SNAPSHOT_KEYS = ("code", "type", "name", "distance_km", "eta_min", "traffic", "reasons")
+
+
 def _scores(recs: dict) -> list[dict]:
+    """Ranking snapshot at decision time (the dispatcher UI shows it after confirmation)."""
     return [{"id": c["id"], "score": c["score"], "suitability_pct": c["suitability_pct"],
-             "rank": c.get("rank")} for c in recs["candidates"]]
+             "rank": c.get("rank"), **{k: c[k] for k in SNAPSHOT_KEYS if k in c}}
+            for c in recs["candidates"]]
 
 
 def _check_override(chosen: int, recommended: Optional[int], reason: Optional[str]) -> Optional[str]:

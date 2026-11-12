@@ -1,7 +1,7 @@
 """FastAPI app: CORS, router registration, DB init (auto-seed when empty)."""
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
@@ -32,6 +32,24 @@ app.add_middleware(
     CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
     allow_methods=["*"], allow_headers=["*"],
 )
+
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",  # patient data must not sit in browser/proxy caches
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
+
+
 for r in (auth, incidents, crew, dispatch, citizen, hospital_portal, hospitals, dispatcher, city,
           demo):
     app.include_router(r.router)

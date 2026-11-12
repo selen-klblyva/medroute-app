@@ -46,7 +46,7 @@ function Row({ icon: Icon, label, children, iconClass = "text-ds-body" }: {
 }
 
 export default function IncidentCard({ incident }: { incident: IncidentDetail }) {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const headerKey: TKey =
     incident.status === "CANCELLED" ? "dsp.inc.cancelled"
     : ["HANDED_OVER", "CLOSED"].includes(incident.status) ? "dsp.inc.closed"
@@ -76,7 +76,7 @@ export default function IncidentCard({ incident }: { incident: IncidentDetail })
         <Row icon={User} label={t("dsp.inc.caller")}>
           {incident.patient_name ? t("dsp.inc.callerValue", { name: incident.patient_name }) : t("dsp.inc.callerAnon")}
         </Row>
-        <Row icon={ClipboardList} label={t("dsp.inc.symptoms")}>{capitalize(incident.symptoms.join(", "))}</Row>
+        <Row icon={ClipboardList} label={t("dsp.inc.symptoms")}>{capitalize(incident.symptoms.map((s) => tx("sym", s)).join(", "))}</Row>
         <Row icon={TriangleExclamationPoint} iconClass="text-ds-red" label={t("dsp.inc.priority")}>
           <span
             className={`inline-block rounded-ds-chip px-[0.7rem] py-[0.15rem] text-[0.66rem] font-semibold ${

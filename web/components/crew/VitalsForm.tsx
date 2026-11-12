@@ -17,7 +17,7 @@ export default function VitalsForm({
   busy: boolean;
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const { t, tx, lang } = useI18n();
+  const { t, tx, lang, ts } = useI18n();
   const [form, setForm] = useState<Form>(EMPTY);
   const [chips, setChips] = useState<string[]>([]);
   const [sent, setSent] = useState(false);
@@ -125,7 +125,7 @@ export default function VitalsForm({
       {sent && (
         <p className="mt-[0.5rem] flex items-start gap-[0.35rem] rounded-ds-panel bg-ds-green-50 px-[0.6rem] py-[0.45rem] text-[0.8rem] text-ds-pill-fg lg:text-[0.66rem]" data-testid="vitals-sent">
           <CircleCheck className="mt-[0.05rem] h-[0.95rem] w-[0.95rem] shrink-0" /> {t("cr.sent")}
-          {inc.preliminary_assessment && <> · {capitalize(inc.preliminary_assessment.assessment)}</>}
+          {inc.preliminary_assessment && <> · {capitalize(ts(inc.preliminary_assessment.assessment))}</>}
         </p>
       )}
       {inc.vitals.length > 0 && (
@@ -140,7 +140,7 @@ export default function VitalsForm({
                     {c.text}
                   </span>
                 ))}
-                {v.assessment && <span className="text-[0.75rem] text-ds-body lg:text-[0.62rem]">“{v.assessment}”</span>}
+                {v.assessment && <span className="text-[0.75rem] text-ds-body lg:text-[0.62rem]">“{ts(v.assessment)}”</span>}
               </li>
             ))}
           </ul>

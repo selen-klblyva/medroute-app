@@ -43,14 +43,18 @@ export const reached = (inc: Incident, status: string) => stageOf(inc.status) >=
 export const canCancel = (inc: Incident) => ["CREATED", "DISPATCHED", "EN_ROUTE"].includes(inc.status);
 
 const pad = (n: number) => String(n).padStart(2, "0");
+/** Baku time (UTC+4, no DST since 2016) whatever the phone's timezone: canonical 09:41 stays 09:41.
+ *  Fixed offset + UTC getters because Hermes' Intl timeZone support is not guaranteed. */
+const BAKU_OFFSET_MS = 4 * 60 * 60 * 1000;
+const baku = (iso: string) => new Date(new Date(iso).getTime() + BAKU_OFFSET_MS);
 export const hhmm = (iso: string) => {
-  const d = new Date(iso);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const d = baku(iso);
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 };
 /** Mockup format "10 noyabr 2026, 09:41" (manual: Intl "az" data is not guaranteed on Hermes). */
 export const longDate = (iso: string, months: string[], sep = ", ") => {
-  const d = new Date(iso);
-  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}${sep}${hhmm(iso)}`;
+  const d = baku(iso);
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}${sep}${hhmm(iso)}`;
 };
 /** AZ decimal comma: 4.0 → "4,0". */
 export const dec = (n: number, digits = 1) => n.toFixed(digits).replace(".", ",");

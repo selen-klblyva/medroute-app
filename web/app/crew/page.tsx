@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/i18n";
 import type { TKey } from "@/lib/i18n/az";
 import type { CrewIncident, MedicalProfile } from "@/lib/portal";
 import { usePolling } from "@/lib/usePolling";
+import ConnectionBadge from "@/components/ui/ConnectionBadge";
 
 const ADDRESS_KEYS = ["bina", "giriş", "mərtəbə", "mənzil", "domofon", "orientir"];
 
@@ -55,10 +56,14 @@ export default function CrewPage() {
     { key: "cr.nav.profile", icon: FileHeart, href: "#profile" },
   ];
 
+  const offline = list.reconnecting || detail.reconnecting;
   const pill = (
+    <>
+    <ConnectionBadge reconnecting={offline} expired={list.errorStatus === 401} />
     <span className="flex items-center gap-[0.3rem] rounded-full bg-ds-red-50 px-[0.6rem] py-[0.22rem] text-[0.72rem] font-bold tabular-nums text-ds-red lg:text-[0.656rem]" data-testid="crew-ambulance">
       <Ambulance className="h-[0.9rem] w-[0.9rem]" /> {inc?.ambulance?.code ?? current?.ambulance?.code ?? "—"}
     </span>
+    </>
   );
 
   return (

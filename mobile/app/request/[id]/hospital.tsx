@@ -39,13 +39,13 @@ export default function HospitalScreen() {
 }
 
 function Confirmed({ inc }: { inc: Incident }) {
-  const { t } = useI18n();
+  const { t, ts } = useI18n();
   const hosp = inc.hospital!;
   const h = chosen(inc, "HOSPITAL");
   const a = chosen(inc, "AMBULANCE");
   const total = (a?.distance_km ?? 0) + (h?.distance_km ?? 0);
   const eta = inc.eta_to_hospital;
-  const reason = (h?.reasons ?? []).slice(0, 2).join(" · ");
+  const reason = (h?.reasons ?? []).slice(0, 2).map(ts).join(" · ");
 
   return (
     <>

@@ -125,7 +125,7 @@ export default function HistoryPage() {
                       <td className={`${td} whitespace-nowrap tabular-nums`}>{fmtDateTime(r.created_at, lang)}</td>
                       <td className={td}><StatusPill status={r.status} /></td>
                       <td className={td}><PriorityPill priority={r.priority} /></td>
-                      <td className={`${td} max-w-[14rem] truncate`}>{capitalize(r.symptoms.join(", "))}</td>
+                      <td className={`${td} max-w-[14rem] truncate`}>{capitalize(r.symptoms.map((s) => tx("sym", s)).join(", "))}</td>
                       <td className={`${td} whitespace-nowrap`}>{r.district ?? "—"}</td>
                       <td className={`${td} whitespace-nowrap font-semibold`}>{r.ambulance?.code ?? "—"}</td>
                       <td className={td}>

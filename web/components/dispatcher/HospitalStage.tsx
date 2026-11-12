@@ -71,7 +71,7 @@ export default function HospitalStage({ incident, recs, busy, onConfirm }: {
   busy: boolean;
   onConfirm: ConfirmHospitalFn;
 }) {
-  const { t, lang } = useI18n();
+  const { t, lang, ts } = useI18n();
   const candidates = recs.candidates ?? [];
   const [picked, setPicked] = useState<number | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
@@ -150,7 +150,7 @@ export default function HospitalStage({ incident, recs, busy, onConfirm }: {
             <ClinRow icon={ClipboardList} label={t("dsp.clin.assessment")}>
               {assessment ? (
                 <>
-                  <div className="text-[0.66rem] font-semibold text-ds-ink" data-testid="assessment">{capitalize(assessment)}</div>
+                  <div className="text-[0.66rem] font-semibold text-ds-ink" data-testid="assessment">{capitalize(ts(assessment))}</div>
                   <div className="text-[0.56rem] italic text-ds-muted">{t("dsp.clin.final")}</div>
                 </>
               ) : (

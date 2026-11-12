@@ -1,5 +1,6 @@
 /** Types + pure helpers for the dispatcher dashboard (shapes mirror backend serializers). */
 import type { Lang } from "./i18n";
+import { BAKU_TZ } from "./config";
 
 export type LatLng = { lat: number; lng: number };
 export type Traffic = "light" | "medium" | "heavy" | null;
@@ -207,6 +208,7 @@ export function fmtClock(iso: string | null | undefined, lang: Lang): string {
   return new Date(iso).toLocaleTimeString(lang === "az" ? "az-Latn-AZ" : "en-GB", {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: BAKU_TZ,
   });
 }
 

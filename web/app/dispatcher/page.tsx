@@ -31,6 +31,12 @@ export default function DispatcherPage() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // Deep link from other dispatcher pages (e.g. /city sidebar): /dispatcher?incident=<id>.
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("incident"));
+    if (id) setSelectedId(id);
+  }, []);
+
   // Default selection: newest active incident; keep the dispatcher's choice while it exists.
   useEffect(() => {
     const rows = list.data;

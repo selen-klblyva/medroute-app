@@ -4,6 +4,7 @@
 import {
   Ambulance, Bell, Building, ChartColumn, ChevronDown, LayoutDashboard, LogOut, PhoneCall, Plus, Settings, User,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Footer from "@/components/ui/Footer";
@@ -13,13 +14,15 @@ import { FINISHED, type IncidentSummary } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
 import type { TKey } from "@/lib/i18n/az";
 
-const NAV: { key: TKey; icon: typeof Ambulance }[] = [
-  { key: "nav.opsPanel", icon: LayoutDashboard },
+export type DispatcherNav = "ops" | "city";
+
+const NAV: { key: TKey; icon: typeof Ambulance; href?: string; id?: DispatcherNav }[] = [
+  { key: "nav.opsPanel", icon: LayoutDashboard, href: "/dispatcher", id: "ops" },
   { key: "nav.activeCalls", icon: PhoneCall },
   { key: "dsp.nav.transports", icon: Ambulance },
   { key: "dsp.nav.ambulances", icon: Ambulance },
   { key: "dsp.nav.hospitals", icon: Building },
-  { key: "dsp.nav.reports", icon: ChartColumn },
+  { key: "dsp.nav.reports", icon: ChartColumn, href: "/city", id: "city" },
   { key: "dsp.nav.settings", icon: Settings },
 ];
 
@@ -32,13 +35,16 @@ const STATUS_DOT: Record<string, string> = {
 
 /** Dispatcher chrome: white top bar + navy sidebar (docs/design/04), content per 03. */
 export default function DispatcherShell({
-  incidents, selectedId, onSelect, onCreateDemo, creating, alerts, children,
+  incidents, selectedId, onSelect, onCreateDemo, creating = false, alerts, activeNav = "ops", children,
 }: {
   incidents: IncidentSummary[] | null;
   selectedId: number | null;
   onSelect: (id: number) => void;
-  onCreateDemo: () => void;
-  creating: boolean;
+  /** Omitted on pages that cannot create incidents (e.g. /city). */
+  onCreateDemo?: () => void;
+  creating?: boolean;
+  /** Highlighted sidebar item. */
+  activeNav?: DispatcherNav;
   alerts: number;
   children: React.ReactNode;
 }) {
@@ -125,19 +131,28 @@ export default function DispatcherShell({
         {/* A. Sidebar */}
         <aside className="w-[8.75rem] shrink-0 bg-ds-navy px-[0.4rem] py-[0.75rem]">
           <nav className="space-y-[0.3rem]">
-            {NAV.map(({ key, icon: Icon }, i) => (
-              <div key={key}>
-                <div
-                  className={`flex items-center gap-[0.45rem] rounded-ds-panel px-[0.45rem] py-[0.55rem] text-[0.66rem] font-medium leading-tight ${
-                    i === 0 ? "bg-ds-red text-white shadow-ds-red" : "text-ds-on-navy/85"
-                  }`}
-                >
+            {NAV.map(({ key, icon: Icon, href, id }) => {
+              const cls = `flex items-center gap-[0.45rem] rounded-ds-panel px-[0.45rem] py-[0.55rem] text-[0.66rem] font-medium leading-tight ${
+                id === activeNav ? "bg-ds-red text-white shadow-ds-red" : "text-ds-on-navy/85"
+              } ${href && id !== activeNav ? "hover:bg-white/10 hover:text-white" : ""}`;
+              const inner = (
+                <>
                   <Icon className="h-[0.95rem] w-[0.95rem] shrink-0" strokeWidth={1.9} />
                   <span className="min-w-0 flex-1">{t(key)}</span>
                   {key === "nav.activeCalls" && active.length > 0 && (
                     <span className="rounded-[0.3rem] bg-ds-badge px-[0.3rem] text-[0.6rem] font-bold text-white">{active.length}</span>
                   )}
-                </div>
+                </>
+              );
+              return (
+              <div key={key}>
+                {href ? (
+                  <Link href={href} data-testid={`nav-${id}`} aria-current={id === activeNav ? "page" : undefined} className={cls}>
+                    {inner}
+                  </Link>
+                ) : (
+                  <div className={cls}>{inner}</div>
+                )}
                 {key === "nav.activeCalls" && (
                   <ul className="mb-[0.3rem] ml-[0.9rem] mt-[0.2rem] space-y-[0.15rem] border-l border-white/10 pl-[0.4rem]" data-testid="incident-list">
                     {[...active, ...done].map((inc) => (
@@ -158,6 +173,7 @@ export default function DispatcherShell({
                     {incidents && active.length === 0 && (
                       <li className="px-[0.35rem] text-[0.58rem] text-ds-navy-muted">{t("dsp.queue.empty")}</li>
                     )}
+                    {onCreateDemo && (
                     <li>
                       <button
                         type="button"
@@ -170,10 +186,12 @@ export default function DispatcherShell({
                         {creating ? t("dispatcher.creating") : t("dispatcher.createDemo")}
                       </button>
                     </li>
+                    )}
                   </ul>
                 )}
               </div>
-            ))}
+              );
+            })}
           </nav>
         </aside>
 

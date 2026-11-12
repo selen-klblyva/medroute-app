@@ -74,3 +74,19 @@ def test_citizen_sees_only_own_incidents(client, auth, session):
     assert client.get(f"/incidents/{other.id}", headers=auth("citizen")).status_code == 404
     hist = client.get("/citizens/me/history", headers=auth("citizen")).json()
     assert [h["code"] for h in hist] == ["MR-2026-0112", "MR-2026-0098"]
+
+
+def test_citizen_history_detail_has_reasons_vitals_and_seeded_access_log(client, auth, session):
+    c = auth("citizen")
+    for code in ("MR-2026-0112", "MR-2026-0098"):
+        d = client.get(f"/incidents/{_inc(session, code).id}?profile=false", headers=c).json()
+        hd = [x for x in d["dispatch_decisions"] if x["kind"] == "HOSPITAL"][-1]
+        chosen = next(s for s in hd["scores"] if s["id"] == hd["chosen_id"])
+        assert chosen["reasons"] and (hd["chosen_id"] == hd["recommended_id"] or hd["override_reason"])
+        assert d["vitals"][0]["assessment"] and d["vitals"][0]["recorded_at"]
+        assert "patient_name" in d  # citizen reads own data; self-reads are not logged
+    log = client.get("/citizens/me/access-log", headers=c).json()
+    seen = {(e["actor_role"], e["resource"], e["incident_code"]) for e in log["entries"]}
+    assert {("dispatcher", "incident", "MR-2026-0098"), ("crew", "medical_profile", "MR-2026-0112"),
+            ("hospital", "incident", "MR-2026-0112")} <= seen
+    assert ("hospital", "incident", "MR-2026-0098") not in seen  # R5: uninvolved hospital

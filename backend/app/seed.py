@@ -19,7 +19,13 @@ from app.models import (
     AccessLog, Ambulance, Consent, DispatchDecision, Hospital, HospitalAssignment, Incident,
     IncidentEvent, MedicalProfile, User, VitalsReading, utcnow,
 )
+from app.services.recommendations import hospital_recs
 from app.services.transitions import SYSTEM, Actor, open_incident, record_event, transition
+from app.services.workflow import _scores as workflow_scores
+
+# Demo history: the dispatcher chose a hospital other than the top-ranked one (R1 allows it
+# with a reason).
+HISTORY_OVERRIDE_REASON = "Travma profili üzrə qəbul (dispetçer qərarı)"
 
 DEMO_USERS = [
     # role, email, full_name, phone (all fictional)
@@ -92,9 +98,17 @@ def _history_extras(session: Session, inc: Incident, start: datetime, amb_id: in
     done = {k: {"done": True, "at": None} for k in C.CHECKLIST_ITEMS}
     session.add(HospitalAssignment(incident_id=inc.id, hospital_id=hosp_id, status="CONFIRMED",
                                    checklist=done, created_at=start, updated_at=start))
-    for kind, rid in (("AMBULANCE", amb_id), ("HOSPITAL", hosp_id)):
-        session.add(DispatchDecision(incident_id=inc.id, kind=kind, recommended_id=rid,
-                                     chosen_id=rid, created_at=start, scores=[]))
+    session.add(DispatchDecision(incident_id=inc.id, kind="AMBULANCE", recommended_id=amb_id,
+                                 chosen_id=amb_id, created_at=start, scores=[]))
+    # Hospital decision: the same rule-based ranking snapshot a live decision stores, so the
+    # citizen history detail can show "why this hospital" (reasons) for seeded incidents too.
+    session.flush()
+    recs = hospital_recs(session, inc)
+    recommended = recs["recommended_id"] or hosp_id
+    override = None if recommended == hosp_id else HISTORY_OVERRIDE_REASON
+    session.add(DispatchDecision(incident_id=inc.id, kind="HOSPITAL", recommended_id=recommended,
+                                 chosen_id=hosp_id, override_reason=override, created_at=start,
+                                 scores=workflow_scores(recs)))
 
 
 def seed(session: Session) -> dict:
@@ -165,6 +179,16 @@ def seed(session: Session) -> dict:
         amb_id, hosp_id = ambulances[h["amb"]].id, hospitals[h["hosp"]].id
         _play(session, inc, start, _full_steps(amb_id, hosp_id, h["vitals"], gaps), crew, hosp_actor)
         _history_extras(session, inc, start, amb_id, hosp_id)
+        # Demo access-log rows at the incident's canonical times (R8 "who accessed my data"):
+        # dispatcher at dispatch, crew reads the consented medical profile on scene,
+        # the receiving hospital (only if it is the demo hospital user's) at the proposal.
+        reads = [("dispatcher", "incident", 1), ("crew", "medical_profile", 9)]
+        if hosp_id == users["hospital"].hospital_id:
+            reads.append(("hospital", "incident", 16))
+        for role, resource, minute in reads:
+            session.add(AccessLog(actor_id=users[role].id, actor_role=role, incident_id=inc.id,
+                                  subject_user_id=citizen.id, resource=resource,
+                                  time=start + timedelta(minutes=minute)))
 
     # --- 30 simulated city incidents (deterministic) ---
     rng = random.Random(148)

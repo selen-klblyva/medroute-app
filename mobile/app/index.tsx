@@ -4,6 +4,7 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "rea
 import Screen from "@/components/Screen";
 import { colors, radius, shadow } from "@/constants/theme";
 import { loginCitizen } from "@/lib/api";
+import { isOnboarded } from "@/lib/session";
 import { API_URL, POLL_MS } from "@/lib/config";
 import { useI18n } from "@/lib/i18n";
 
@@ -48,7 +49,7 @@ export default function StartScreen() {
       : { bg: colors.warningSoft, fg: colors.warning, label: t("start.checking") };
 
   return (
-    <Screen show103={false}>
+    <Screen lang>
       <View style={s.hero}>
         <Image source={require("../assets/logo.png")} style={s.logo} resizeMode="contain" accessibilityLabel="MedRoute" />
         <Text style={s.tagline}>{t("start.title")}</Text>
@@ -71,7 +72,7 @@ export default function StartScreen() {
       </View>
 
       {conn === "connected" ? (
-        <Pressable style={[s.cta, shadow.cta]} onPress={() => router.replace("/home")} accessibilityRole="button">
+        <Pressable style={[s.cta, shadow.cta]} onPress={() => router.replace(isOnboarded() ? "/home" : "/onboarding")} accessibilityRole="button">
           <Text style={s.ctaText}>{t("start.continue")}</Text>
         </Pressable>
       ) : (

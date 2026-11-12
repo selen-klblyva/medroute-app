@@ -1,5 +1,7 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import az, { type TKey } from "./az";
+
+export type { TKey };
 import en from "./en";
 
 export type Lang = "az" | "en";

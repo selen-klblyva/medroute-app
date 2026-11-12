@@ -1,13 +1,74 @@
-"""Router: dispatcher/admin views (ambulances, audit)."""
+"""Router: dispatcher/admin views (ambulances, KPI stats, audit)."""
+from datetime import timedelta
+from statistics import mean
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, select
 
 from app.auth import get_current_user, require_roles
 from app.db import get_session
-from app.models import AccessLog, Ambulance, DispatchDecision, IncidentEvent, User
+from app.models import AccessLog, Ambulance, DispatchDecision, Incident, IncidentEvent, User, utcnow
 from app.serializers import ambulance_out, event_out, iso
+from app.services.simulation import ambulance_position
 
 router = APIRouter(tags=["dispatcher"])
+
+FINISHED = ("HANDED_OVER", "CLOSED", "CANCELLED")
+# Patients waiting on a dispatcher decision: no ambulance yet, or hospital awaiting confirmation.
+WAITING = ("CREATED", "HOSPITAL_PROPOSED")
+MOVING_PHASES = ("to_scene", "to_hospital")
+DELTA_WINDOW = timedelta(hours=1)
+
+
+def _approach_minutes(session: Session, seeded: bool) -> list[float]:
+    """Measured dispatch → on-scene minutes per incident, from incident_events (SPEC §5: SLA from events)."""
+    rows = session.exec(
+        select(IncidentEvent.incident_id, IncidentEvent.status, IncidentEvent.timestamp)
+        .join(Incident, Incident.id == IncidentEvent.incident_id)
+        .where(Incident.is_seeded == seeded, IncidentEvent.type == "STATUS_CHANGE",
+               IncidentEvent.status.in_(("DISPATCHED", "ON_SCENE")))
+        .order_by(IncidentEvent.timestamp, IncidentEvent.id)).all()
+    first: dict[int, dict[str, object]] = {}
+    for inc_id, status, ts in rows:
+        first.setdefault(inc_id, {}).setdefault(status, ts)
+    return [(d["ON_SCENE"] - d["DISPATCHED"]).total_seconds() / 60
+            for d in first.values() if "DISPATCHED" in d and "ON_SCENE" in d]
+
+
+def _avg(values: list[float]) -> Optional[float]:
+    return round(mean(values), 1) if values else None
+
+
+@router.get("/dispatcher/stats")
+def dispatcher_stats(user: User = Depends(require_roles("dispatcher", "admin")),
+                     session: Session = Depends(get_session)) -> dict:
+    """KPI tiles of the dispatcher dashboard, computed from live data (never stored)."""
+    now = utcnow()
+    since = now - DELTA_WINDOW
+    live = session.exec(select(Incident).where(Incident.is_seeded == False)).all()  # noqa: E712
+    active = [i for i in live if i.status not in FINISHED]
+    moving = [a for a in session.exec(select(Ambulance)).all()
+              if a.status == "BUSY" and ambulance_position(a)["phase"] in MOVING_PHASES]
+    dispatched_recent = session.exec(
+        select(IncidentEvent.id).join(Incident, Incident.id == IncidentEvent.incident_id)
+        .where(Incident.is_seeded == False, IncidentEvent.status == "DISPATCHED",  # noqa: E712
+               IncidentEvent.type == "STATUS_CHANGE", IncidentEvent.timestamp >= since)).all()
+    history, measured_live = _approach_minutes(session, True), _approach_minutes(session, False)
+    avg_all, avg_live, avg_hist = _avg(history + measured_live), _avg(measured_live), _avg(history)
+    return {
+        "active_calls": len(active),
+        "active_calls_delta": sum(1 for i in live if i.created_at >= since),
+        "ambulances_en_route": len(moving),
+        "ambulances_en_route_delta": len(dispatched_recent),
+        "waiting_patients": sum(1 for i in active if i.status in WAITING),
+        "avg_eta_min": avg_all,
+        # Live approaches vs simulated history (negative = faster); null until a live arrival exists.
+        "avg_eta_delta_min": None if avg_live is None or avg_hist is None
+        else round(avg_live - avg_hist, 1),
+        "window_min": int(DELTA_WINDOW.total_seconds() // 60),
+        "computed_at": iso(now),
+    }
 
 
 @router.get("/ambulances")

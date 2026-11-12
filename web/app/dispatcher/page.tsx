@@ -1,127 +1,175 @@
 "use client";
 
-import { useState } from "react";
-import AppShell from "@/components/ui/AppShell";
+import { Ambulance as AmbulanceIcon, BedDouble, PhoneCall } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import AmbulanceComparison, { type DispatchFn } from "@/components/dispatcher/AmbulanceComparison";
+import DispatcherShell from "@/components/dispatcher/DispatcherShell";
+import HospitalStage, { type ConfirmHospitalFn } from "@/components/dispatcher/HospitalStage";
+import IncidentCard from "@/components/dispatcher/IncidentCard";
+import KpiRow from "@/components/dispatcher/KpiRow";
+import MapPanel from "@/components/dispatcher/MapPanel";
+import RerouteBanner from "@/components/dispatcher/RerouteBanner";
+import StageBand from "@/components/dispatcher/StageBand";
 import ConnectionBadge from "@/components/ui/ConnectionBadge";
-import { PriorityPill, StatusPill } from "@/components/ui/StatusPill";
 import { apiFetch } from "@/lib/api";
+import {
+  FINISHED, type Ambulance, type IncidentDetail, type IncidentSummary, type Recommendations, type Stats,
+} from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
 import { usePolling } from "@/lib/usePolling";
 
-type IncidentRow = {
-  id: number;
-  code: string;
-  status: string;
-  priority: string;
-  address: string;
-  symptoms: string[];
-  ambulance: { code: string } | null;
-  created_at: string;
-};
-
-const DONE = new Set(["CLOSED", "CANCELLED", "HANDED_OVER"]);
-const MOVING = new Set(["DISPATCHED", "EN_ROUTE", "TRANSPORTING"]);
-const COLUMNS = ["col.code", "col.status", "col.priority", "col.address", "col.symptoms", "col.ambulance", "col.created"] as const;
-
+/** /dispatcher — docs/design/03 content with 04 navy chrome. Everything polled every 1.5 s (R7). */
 export default function DispatcherPage() {
-  const { t, lang } = useI18n();
-  const { data, reconnecting, errorStatus, refresh } = usePolling<IncidentRow[]>("/incidents");
+  const { t } = useI18n();
+  const list = usePolling<IncidentSummary[]>("/incidents");
+  const stats = usePolling<Stats>("/dispatcher/stats");
+  const fleet = usePolling<Ambulance[]>("/ambulances");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const detail = usePolling<IncidentDetail>(selectedId ? `/incidents/${selectedId}` : null);
+  const recs = usePolling<Recommendations>(selectedId ? `/incidents/${selectedId}/recommendations` : null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
 
-  const rows = data ?? [];
-  const active = rows.filter((r) => !DONE.has(r.status));
-  // Order and labels follow docs/design/03-dispatcher.jpg.
-  const kpis = [
-    { key: "dispatcher.kpi.active" as const, value: active.length, tone: "bg-primary-soft text-primary", icon: "📞" },
-    { key: "dispatcher.kpi.enRoute" as const, value: rows.filter((r) => MOVING.has(r.status)).length, tone: "bg-success-soft text-success", icon: "🚑" },
-    { key: "dispatcher.kpi.waiting" as const, value: rows.filter((r) => r.status === "CREATED").length, tone: "bg-success-soft text-success", icon: "🛏️" },
-  ];
+  // Default selection: newest active incident; keep the dispatcher's choice while it exists.
+  useEffect(() => {
+    const rows = list.data;
+    if (!rows) return;
+    if (selectedId && rows.some((r) => r.id === selectedId)) return;
+    const next = rows.find((r) => !FINISHED.has(r.status)) ?? rows[0];
+    setSelectedId(next ? next.id : null);
+  }, [list.data, selectedId]);
+
+  const refreshAll = useCallback(() => {
+    list.refresh();
+    stats.refresh();
+    fleet.refresh();
+    detail.refresh();
+    recs.refresh();
+  }, [list, stats, fleet, detail, recs]);
+
+  const act = useCallback(
+    async (path: string, body: unknown = {}) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await apiFetch(path, { method: "POST", body: JSON.stringify(body) });
+        refreshAll();
+        return true;
+      } catch (e) {
+        setError(t("dsp.error", { msg: e instanceof Error ? e.message : String(e) }));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refreshAll, t],
+  );
+
+  const onDispatch: DispatchFn = (ambulanceId, opts) =>
+    act(`/incidents/${selectedId}/dispatch`, { ambulance_id: ambulanceId, quick: !!opts.quick, override_reason: opts.override_reason ?? null });
+  const onConfirmHospital: ConfirmHospitalFn = (hospitalId, overrideReason) =>
+    act(`/incidents/${selectedId}/hospital`, { hospital_id: hospitalId, override_reason: overrideReason ?? null });
 
   const createDemo = async () => {
     setCreating(true);
-    setCreateError(null);
+    setError(null);
     try {
-      await apiFetch("/demo/new-incident", { method: "POST" });
-      refresh();
+      const inc = await apiFetch<IncidentSummary>("/demo/new-incident", { method: "POST" });
+      setSelectedId(inc.id);
+      refreshAll();
     } catch (e) {
-      setCreateError(t("dispatcher.createError", { msg: e instanceof Error ? e.message : String(e) }));
+      setError(t("dispatcher.createError", { msg: e instanceof Error ? e.message : String(e) }));
     } finally {
       setCreating(false);
     }
   };
 
-  const fmtTime = (iso: string) =>
-    new Date(iso).toLocaleTimeString(lang === "az" ? "az-Latn-AZ" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  // Ignore responses that still belong to the previously selected incident.
+  const incident = detail.data && detail.data.id === selectedId ? detail.data : null;
+  const rec = recs.data && recs.data.incident_id === selectedId ? recs.data : null;
+  const reroute = incident?.pending_reroute ?? null;
+  const ambulances = fleet.data ?? [];
+  const reconnecting = list.reconnecting || detail.reconnecting;
 
   return (
-    <AppShell
-      titleKey="dispatcher.title"
-      role="dispatcher"
-      roleKey="login.as.dispatcher"
-      subtitleKey="dispatcher.role"
-      nav={[{ key: "nav.opsPanel", active: true }, { key: "nav.activeCalls", badge: active.length }]}
-      actions={<ConnectionBadge reconnecting={reconnecting} expired={errorStatus === 401} />}
+    <DispatcherShell
+      incidents={list.data}
+      selectedId={selectedId}
+      onSelect={setSelectedId}
+      onCreateDemo={createDemo}
+      creating={creating}
+      alerts={(stats.data?.waiting_patients ?? 0) + (reroute ? 1 : 0)}
     >
-      <div className="grid gap-4 sm:grid-cols-3">
-        {kpis.map((k) => (
-          <div key={k.key} className="flex items-center gap-3 rounded-card bg-white p-4 shadow-card">
-            <span aria-hidden className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${k.tone}`}>{k.icon}</span>
-            <div>
-              <div className="text-xs font-medium text-ink-muted">{t(k.key)}</div>
-              <div data-testid={k.key} className="text-2xl font-bold">{data ? k.value : "–"}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <div className="flex flex-col gap-[0.5rem]">
+        <KpiRow stats={stats.data} incident={incident} />
 
-      <section className="mt-5 rounded-card bg-white shadow-card">
-        <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-          <h2 className="text-base font-bold">{t("dispatcher.queue")}</h2>
-          <button
-            type="button"
-            data-testid="create-demo"
-            onClick={createDemo}
-            disabled={creating}
-            className="ml-auto rounded-btn bg-primary px-4 py-2 text-sm font-semibold text-white shadow-cta transition hover:bg-primary-dark disabled:opacity-60"
-          >
-            {creating ? t("dispatcher.creating") : t("dispatcher.createDemo")}
-          </button>
-        </div>
-        {createError && (
-          <p role="alert" className="mx-4 mt-3 rounded-btn bg-primary-soft px-3 py-2 text-sm text-primary">{createError}</p>
-        )}
-        {!data ? (
-          <p className="p-6 text-sm text-ink-muted">{t("dispatcher.loading")}</p>
-        ) : rows.length === 0 ? (
-          <p className="p-6 text-sm text-ink-muted">{t("dispatcher.empty")}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm" data-testid="incident-table">
-              <thead className="bg-surface text-xs text-ink-muted">
-                <tr>
-                  {COLUMNS.map((c) => (
-                    <th key={c} className="px-4 py-2.5 font-semibold">{t(c)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className="border-t border-line">
-                    <td className="whitespace-nowrap px-4 py-3 font-semibold">{r.code}</td>
-                    <td className="px-4 py-3"><StatusPill status={r.status} /></td>
-                    <td className="px-4 py-3"><PriorityPill priority={r.priority} /></td>
-                    <td className="px-4 py-3">{r.address}</td>
-                    <td className="px-4 py-3 text-ink-muted">{r.symptoms.join(", ")}</td>
-                    <td className="px-4 py-3">{r.ambulance?.code ?? "—"}</td>
-                    <td className="px-4 py-3 tabular-nums">{fmtTime(r.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {(reconnecting || list.errorStatus === 401) && (
+          <div className="flex justify-end">
+            <ConnectionBadge reconnecting={reconnecting} expired={list.errorStatus === 401} />
           </div>
         )}
-      </section>
-    </AppShell>
+        {error && (
+          <p role="alert" className="rounded-ds-panel border border-ds-red-200 bg-ds-red-100 px-[0.75rem] py-[0.4rem] text-[0.7rem] text-ds-on-red">
+            {error}
+          </p>
+        )}
+        {reroute && (
+          <RerouteBanner
+            reroute={reroute}
+            busy={busy}
+            onAccept={() => act(`/incidents/${selectedId}/reroute/accept`)}
+            onReject={() => act(`/incidents/${selectedId}/reroute/reject`)}
+          />
+        )}
+
+        {list.data && list.data.length === 0 ? (
+          <div className="flex flex-col items-center gap-[0.6rem] rounded-ds-card border border-ds-border bg-white py-[3rem] shadow-ds-card" data-testid="empty-state">
+            <PhoneCall className="h-[2rem] w-[2rem] text-ds-faint" />
+            <p className="text-[0.85rem] font-semibold text-ds-body">{t("dsp.queue.empty")}</p>
+            <button
+              type="button"
+              onClick={createDemo}
+              disabled={creating}
+              className="rounded-ds-panel bg-ds-red-btn px-[1rem] py-[0.45rem] text-[0.75rem] font-semibold text-white shadow-ds-red disabled:opacity-60"
+            >
+              {creating ? t("dispatcher.creating") : t("dispatcher.createDemo")}
+            </button>
+          </div>
+        ) : !incident || !rec ? (
+          <p className="rounded-ds-card bg-white p-[1.5rem] text-[0.75rem] text-ds-muted shadow-ds-card">{t("dispatcher.loading")}</p>
+        ) : (
+          <>
+            <StageBand icon={AmbulanceIcon} pill={t("dsp.stage1.pill")} title={t("dsp.stage1.title")} info={t("dsp.stage1.info")} />
+            <section className="grid grid-cols-[26fr_30.7fr_54fr] gap-[0.6rem]" data-testid="stage1">
+              <IncidentCard incident={incident} />
+              <MapPanel
+                incidentKey={String(incident.id)}
+                center={{ lat: incident.lat, lng: incident.lng }}
+                ambulances={ambulances}
+                assignedId={incident.ambulance?.id ?? null}
+                showCandidates={rec.ambulance.stage_open}
+                assignedRoute={incident.ambulance?.route ?? null}
+              />
+              <AmbulanceComparison
+                incident={incident}
+                recs={rec.ambulance}
+                ambulances={ambulances}
+                busy={busy}
+                onDispatch={onDispatch}
+              />
+            </section>
+            <StageBand
+              icon={BedDouble}
+              pill={t("dsp.stage2.pill")}
+              title={t("dsp.stage2.title")}
+              info={t("dsp.stage2.info")}
+              muted={rec.hospital.locked}
+            />
+            <HospitalStage key={incident.id} incident={incident} recs={rec.hospital} busy={busy} onConfirm={onConfirmHospital} />
+          </>
+        )}
+      </div>
+    </DispatcherShell>
   );
 }

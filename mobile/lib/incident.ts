@@ -18,10 +18,17 @@ export type Incident = {
   ambulance: { id: number; code: string; type: string; position?: Position; route?: Route | null } | null;
   hospital: { id: number; name: string; district?: string; is_demo: boolean } | null;
   timeline: { id: number; status: string; type: string; timestamp: string }[];
+  vitals?: Vitals[];
+  preliminary_assessment?: { assessment: string; label: string } | null;
   hospital_assignments?: { hospital_id: number; status: string }[];
-  dispatch_decisions?: { kind: string; chosen_id: number; scores: Candidate[] }[];
+  dispatch_decisions?: { kind: string; chosen_id: number; recommended_id?: number | null; override_reason?: string | null; scores: Candidate[] }[];
   eta_to_hospital: { minutes: number; live: boolean; arrived: boolean } | null;
   allowed_transitions: string[];
+};
+
+export type Vitals = {
+  id: number; bp_sys: number | null; bp_dia: number | null; pulse: number | null;
+  spo2: number | null; temp: number | null; assessment: string | null; recorded_at: string;
 };
 
 export const FLOW = [
@@ -64,6 +71,13 @@ export function chosen(inc: Incident, kind: "AMBULANCE" | "HOSPITAL"): Candidate
   const decisions = (inc.dispatch_decisions ?? []).filter((d) => d.kind === kind);
   const d = decisions[decisions.length - 1];
   return d?.scores?.find((c) => c.id === d.chosen_id);
+}
+
+/** Whole minutes between the first STATUS_CHANGE events reaching `from` and `to` (computed from events). */
+export function legMinutes(inc: Incident, from: string, to: string): number | null {
+  const first = (st: string) => inc.timeline.find((e) => e.type === "STATUS_CHANGE" && e.status === st)?.timestamp;
+  const a = first(from), b = first(to);
+  return a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : null;
 }
 
 /** Hospital card is shown only once the dispatcher confirmed it (HOSPITAL_CONFIRMED and later). */

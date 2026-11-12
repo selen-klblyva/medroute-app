@@ -72,7 +72,7 @@ export default function History() {
 
 const s = StyleSheet.create({
   tabs: { flexDirection: "row", gap: 8, marginBottom: 6 },
-  tab: { flex: 1, height: 40, borderRadius: radius.btn, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  tab: { flexGrow: 1, paddingHorizontal: 12, height: 40, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   tabOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   tabText: { fontSize: 13, color: colors.ink, ...font.sb },
   empty: { textAlign: "center", color: colors.inkMuted, ...font.r, marginTop: 20 },

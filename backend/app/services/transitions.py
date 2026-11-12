@@ -30,19 +30,26 @@ ALLOWED: dict[str, set[str]] = {
     "CANCELLED": set(),
 }
 
-# Who may move an incident INTO a status. "system" = seed / demo auto-play.
+# Who may move an incident INTO a status. "system" = seed code path / recommendation step.
+# R1: DISPATCHED and HOSPITAL_CONFIRMED are dispatcher decisions. "system" may set them ONLY
+# on the seeding path (fixed canonical times via `at=`); demo auto-play acts as
+# actor_role="dispatcher" with payload {"demo": true}, it never fakes autonomy.
 ROLE_CAN_SET: dict[str, set[str]] = {
-    "DISPATCHED": {"dispatcher", "system"},  # R1: dispatcher confirms
+    "DISPATCHED": {"dispatcher"},  # R1: dispatcher confirms
     "EN_ROUTE": {"crew", "system"},
     "ON_SCENE": {"crew", "hospital", "dispatcher", "system"},  # hospital/dispatcher = decline path
     "HOSPITAL_PROPOSED": {"dispatcher", "system"},
-    "HOSPITAL_CONFIRMED": {"dispatcher", "system"},  # R1: dispatcher confirms hospital
+    "HOSPITAL_CONFIRMED": {"dispatcher"},  # R1: dispatcher confirms hospital
     "TRANSPORTING": {"crew", "system"},
     "ARRIVED": {"crew", "system"},
     "HANDED_OVER": {"hospital", "system"},
     "CLOSED": {"dispatcher", "hospital", "system"},
     "CANCELLED": {"citizen", "dispatcher", "system"},
 }
+
+
+SEED_ONLY_SYSTEM = {"DISPATCHED", "HOSPITAL_CONFIRMED"}
+REASSIGNABLE = {"DISPATCHED", "EN_ROUTE"}
 
 
 class TransitionError(ValueError):
@@ -99,7 +106,8 @@ def transition(session: Session, incident: Incident, new_status: str, actor: Act
         raise TransitionError(f"Unknown status {new_status}")
     if new_status not in ALLOWED.get(old, set()):
         raise TransitionError(f"Transition {old} -> {new_status} is not allowed")
-    if actor.role not in ROLE_CAN_SET[new_status]:
+    seeding = actor.role == "system" and at is not None and new_status in SEED_ONLY_SYSTEM
+    if actor.role not in ROLE_CAN_SET[new_status] and not seeding:
         raise TransitionError(f"Role {actor.role} cannot set {new_status}")
 
     if new_status == "CANCELLED":
@@ -130,3 +138,23 @@ def transition(session: Session, incident: Incident, new_status: str, actor: Act
     )
     session.add(ev)
     return ev
+
+
+def reassign_ambulance(session: Session, incident: Incident, new_ambulance_id: int, actor: Actor,
+                       payload: Optional[dict] = None) -> IncidentEvent:
+    """Accepted reroute: swap the ambulance. NOT a status change (status stays).
+
+    Only the dispatcher may reassign (R1). Writes an AMBULANCE_REASSIGNED event.
+    """
+    if actor.role != "dispatcher":
+        raise TransitionError(f"Role {actor.role} cannot reassign the ambulance")
+    if incident.status not in REASSIGNABLE:
+        raise TransitionError(f"Cannot reassign the ambulance in status {incident.status}")
+    if not new_ambulance_id or new_ambulance_id == incident.ambulance_id:
+        raise TransitionError("A different ambulance_id is required")
+    old = incident.ambulance_id
+    incident.ambulance_id = new_ambulance_id
+    session.add(incident)
+    return record_event(session, incident, "AMBULANCE_REASSIGNED", actor,
+                        {"from_ambulance_id": old, "to_ambulance_id": new_ambulance_id,
+                         **(payload or {})})

@@ -10,6 +10,14 @@ from app.seed import create_canonical_incident
 from app.services.transitions import SYSTEM, Actor, TransitionError, transition
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
+DISP = Actor("dispatcher")
+
+
+def owner(status: str) -> Actor:
+    """R1: DISPATCHED / HOSPITAL_CONFIRMED belong to the dispatcher (system only when seeding)."""
+    return DISP if status in ("DISPATCHED", "HOSPITAL_CONFIRMED") else SYSTEM
+
+
 HAPPY = ["DISPATCHED", "EN_ROUTE", "ON_SCENE", "HOSPITAL_PROPOSED", "HOSPITAL_CONFIRMED",
          "TRANSPORTING", "ARRIVED", "HANDED_OVER", "CLOSED"]
 
@@ -31,7 +39,7 @@ def test_happy_path_writes_one_event_per_transition(session, live):
     inc, amb, hosp = live
     payloads = {"DISPATCHED": {"ambulance_id": amb.id}, "HOSPITAL_PROPOSED": {"hospital_id": hosp.id}}
     for status in HAPPY:
-        transition(session, inc, status, SYSTEM, payloads.get(status))
+        transition(session, inc, status, owner(status), payloads.get(status))
     session.commit()
     evs = _events(session, inc)
     assert [e.status for e in evs] == ["CREATED"] + HAPPY
@@ -46,7 +54,7 @@ def test_happy_path_writes_one_event_per_transition(session, live):
 def test_invalid_edges_rejected_and_no_event(session, live, start_path, target):
     inc, amb, _ = live
     for s in start_path:
-        transition(session, inc, s, SYSTEM, {"ambulance_id": amb.id})
+        transition(session, inc, s, owner(s), {"ambulance_id": amb.id})
     before = len(_events(session, inc))
     with pytest.raises(TransitionError):
         transition(session, inc, target, SYSTEM, {"reason": "x"})
@@ -57,7 +65,7 @@ def test_cancel_requires_reason_and_only_until_on_scene(session, live):
     inc, amb, _ = live
     with pytest.raises(TransitionError, match="cancelled_reason"):
         transition(session, inc, "CANCELLED", SYSTEM, {})
-    transition(session, inc, "DISPATCHED", SYSTEM, {"ambulance_id": amb.id})
+    transition(session, inc, "DISPATCHED", DISP, {"ambulance_id": amb.id})
     transition(session, inc, "EN_ROUTE", SYSTEM)
     transition(session, inc, "ON_SCENE", SYSTEM)
     with pytest.raises(TransitionError):
@@ -74,7 +82,7 @@ def test_hospital_decline_returns_to_on_scene(session, live):
     inc, amb, hosp = live
     for s, p in [("DISPATCHED", {"ambulance_id": amb.id}), ("EN_ROUTE", None), ("ON_SCENE", None),
                  ("HOSPITAL_PROPOSED", {"hospital_id": hosp.id})]:
-        transition(session, inc, s, SYSTEM, p)
+        transition(session, inc, s, owner(s), p)
     ev = transition(session, inc, "ON_SCENE", Actor("hospital"), {"reason": "yer yoxdur"})
     assert inc.status == "ON_SCENE" and inc.hospital_id is None
     assert ev.type == "HOSPITAL_DECLINED"
@@ -121,7 +129,10 @@ def test_crew_endpoint_enforces_transitions(client, auth, session):
                     json={"bp_sys": 150, "bp_dia": 95, "pulse": 106, "spo2": 94, "temp": 36.8,
                           "assessment": "şübhəli koronar sindrom"}, headers=h)
     assert r.status_code == 201 and r.json()["vitals"][0]["spo2"] == 94
-    assert r.json()["timeline"][-1]["type"] == "VITALS_RECORDED"
+    types = [e["type"] for e in r.json()["timeline"]]
+    assert types[-2:] == ["VITALS_RECORDED", "STATUS_CHANGE"]  # vitals -> system proposal
+    assert r.json()["status"] == "HOSPITAL_PROPOSED"
+    assert r.json()["timeline"][-1]["actor_role"] == "system"
 
 
 def test_citizen_cancel_endpoint(client, auth, session):

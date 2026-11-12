@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "MedRoute",
+    "slug": "medroute",
+    "scheme": "medroute",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/logo-icon.png",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"],
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

@@ -18,6 +18,9 @@ const EXACT: Record<string, string> = {
   "huşun pozulması — reanimasiya hazırlığı": "impaired consciousness — resuscitation readiness",
   "qeyri-spesifik hal — müşahidə": "non-specific condition — observation",
   "travma": "trauma",
+  // Seeded history crew notes (backend/app/seed.py)
+  "nəfəs çatışmazlığı, stabil": "breathing insufficiency, stable",
+  "ayaq travması, stabil": "leg trauma, stable",
   "Briqada hazırdır, bazada boşdur": "Crew ready, idle at base",
   "Briqada hazır deyil": "Crew not ready",
   "BLS — bu hal üçün ALS/ICU üstünlük təşkil edir": "BLS — ALS/ICU is preferred for this case",

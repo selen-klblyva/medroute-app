@@ -110,6 +110,7 @@ def test_every_backend_reason_has_an_english_rendering(client, auth, session):
         hist = client.get("/incidents", params={"include_seeded": True}, headers=d).json()
         hid = next(i["id"] for i in hist if i["code"] == code)
         det = client.get(f"/incidents/{hid}", headers=d).json()
+        texts += [v["assessment"] for v in det["vitals"] if v["assessment"]]
         for dec in det["dispatch_decisions"]:
             texts += dec.get("chosen_reasons") or []
             if dec.get("override_reason"):

@@ -1,0 +1,144 @@
+"""Response serializers. Role-aware: hospitals never get patient name/phone (R5)."""
+import re
+from datetime import datetime
+from typing import Optional
+
+from sqlmodel import Session, select
+
+from app.models import (
+    Ambulance, DispatchDecision, Hospital, HospitalAssignment, Incident, IncidentEvent,
+    MedicalProfile, User, VitalsReading, utcnow,
+)
+from app.services.access_log import MEDICAL_PROFILE_ROLES, has_consent, log_access
+from app.services.simulation import ambulance_position
+from app.services.sla import compute_sla
+
+# Fields a hospital must never receive.
+HOSPITAL_HIDDEN = ("patient_name", "patient_phone", "citizen_id")
+FRESH_YELLOW_MIN, FRESH_RED_MIN = 15, 30
+
+
+def iso(dt: Optional[datetime]) -> Optional[str]:
+    return None if dt is None else dt.replace(microsecond=0).isoformat() + "Z"
+
+
+def district_of(address: str) -> Optional[str]:
+    m = re.search(r"([\wəƏıİöÖüÜğĞşŞçÇ]+) r\.", address or "")
+    return m.group(1) if m else None
+
+
+def freshness(updated_at: datetime, now: Optional[datetime] = None) -> dict:
+    minutes = max(0.0, ((now or utcnow()) - updated_at).total_seconds() / 60)
+    level = "red" if minutes > FRESH_RED_MIN else "yellow" if minutes > FRESH_YELLOW_MIN else "green"
+    return {"updated_at": iso(updated_at), "minutes_ago": round(minutes, 1), "level": level}
+
+
+def hospital_out(h: Hospital, route: Optional[dict] = None) -> dict:
+    out = {
+        "id": h.id, "name": h.name, "district": h.district, "lat": h.lat, "lng": h.lng,
+        "capabilities": h.capabilities, "beds_available": h.beds_available, "status": h.status,
+        "is_demo": h.is_demo, "freshness": freshness(h.updated_at),
+    }
+    if route is not None:
+        out["route_from_scene"] = route
+    return out
+
+
+def ambulance_out(a: Ambulance) -> dict:
+    route = a.route_polyline or {}
+    return {
+        "id": a.id, "code": a.code, "type": a.type, "status": a.status,
+        "base": {"lat": a.base_lat, "lng": a.base_lng},
+        "route": {k: route.get(k) for k in ("points", "distance_km", "eta_min", "traffic", "to")}
+        if route else None,
+        "route_started_at": iso(a.route_started_at),
+        "position": ambulance_position(a),
+    }
+
+
+def event_out(e: IncidentEvent) -> dict:
+    return {"id": e.id, "type": e.type, "status": e.status, "actor_role": e.actor_role,
+            "actor_id": e.actor_id, "timestamp": iso(e.timestamp), "payload": e.payload}
+
+
+def strip_for_role(data: dict, role: str) -> dict:
+    if role == "hospital":
+        for k in HOSPITAL_HIDDEN:
+            data.pop(k, None)
+    return data
+
+
+def incident_summary(session: Session, inc: Incident, viewer: User) -> dict:
+    citizen = session.get(User, inc.citizen_id) if inc.citizen_id else None
+    amb = session.get(Ambulance, inc.ambulance_id) if inc.ambulance_id else None
+    hosp = session.get(Hospital, inc.hospital_id) if inc.hospital_id else None
+    data = {
+        "id": inc.id, "code": inc.code, "status": inc.status, "priority": inc.priority,
+        "citizen_id": inc.citizen_id,
+        "patient_name": citizen.full_name if citizen else None,
+        "patient_phone": citizen.phone if citizen else None,
+        "patient_sex": inc.patient_sex, "patient_age": inc.patient_age,
+        "symptoms": inc.symptoms, "red_flags": inc.red_flags,
+        "address": inc.address, "address_details": inc.address_details,
+        "district": district_of(inc.address), "lat": inc.lat, "lng": inc.lng,
+        "ambulance": {"id": amb.id, "code": amb.code, "type": amb.type} if amb else None,
+        "hospital": {"id": hosp.id, "name": hosp.name, "is_demo": hosp.is_demo} if hosp else None,
+        "is_seeded": inc.is_seeded, "simulated": inc.is_seeded,
+        "created_at": iso(inc.created_at), "cancelled_reason": inc.cancelled_reason,
+        "rating": inc.rating, "feedback": inc.feedback,
+    }
+    return strip_for_role(data, viewer.role)
+
+
+def incident_detail(session: Session, inc: Incident, viewer: User) -> dict:
+    """Full incident with timeline. Writes access_log rows (caller commits)."""
+    data = incident_summary(session, inc, viewer)
+    events = session.exec(select(IncidentEvent).where(IncidentEvent.incident_id == inc.id)
+                          .order_by(IncidentEvent.timestamp, IncidentEvent.id)).all()
+    data["timeline"] = [event_out(e) for e in events]
+    live = not inc.is_seeded and inc.status not in ("CLOSED", "CANCELLED")
+    data["sla"] = compute_sla(events, now=utcnow() if live else None)
+    data["vitals"] = [
+        {"id": v.id, "bp_sys": v.bp_sys, "bp_dia": v.bp_dia, "pulse": v.pulse, "spo2": v.spo2,
+         "temp": v.temp, "assessment": v.assessment, "recorded_at": iso(v.recorded_at)}
+        for v in session.exec(select(VitalsReading).where(VitalsReading.incident_id == inc.id)
+                              .order_by(VitalsReading.recorded_at)).all()
+    ]
+    data["hospital_assignments"] = [
+        {"id": a.id, "hospital_id": a.hospital_id, "status": a.status,
+         "decline_reason": a.decline_reason, "checklist": a.checklist,
+         "created_at": iso(a.created_at), "updated_at": iso(a.updated_at)}
+        for a in session.exec(select(HospitalAssignment)
+                              .where(HospitalAssignment.incident_id == inc.id)).all()
+    ]
+    if viewer.role != "hospital":
+        data["dispatch_decisions"] = [
+            {"id": d.id, "kind": d.kind, "recommended_id": d.recommended_id,
+             "chosen_id": d.chosen_id, "override_reason": d.override_reason,
+             "actor_id": d.actor_id, "created_at": iso(d.created_at), "scores": d.scores}
+            for d in session.exec(select(DispatchDecision)
+                                  .where(DispatchDecision.incident_id == inc.id)).all()
+        ]
+    if inc.ambulance_id:
+        amb = session.get(Ambulance, inc.ambulance_id)
+        data["ambulance"]["position"] = ambulance_position(amb)
+
+    log_access(session, viewer, inc.citizen_id, "incident", inc.id)
+
+    # R8: medical profile only for crew/dispatcher, only with consent; the read is logged.
+    data["medical_profile"] = None
+    if viewer.role in MEDICAL_PROFILE_ROLES and inc.citizen_id:
+        consent = has_consent(session, inc.citizen_id, "medical_profile")
+        data["medical_profile_consent"] = consent
+        if consent:
+            mp = session.exec(select(MedicalProfile)
+                              .where(MedicalProfile.user_id == inc.citizen_id)).first()
+            if mp:
+                data["medical_profile"] = medical_profile_out(mp)
+                log_access(session, viewer, inc.citizen_id, "medical_profile", inc.id)
+    return strip_for_role(data, viewer.role)
+
+
+def medical_profile_out(mp: MedicalProfile) -> dict:
+    return {"blood_type": mp.blood_type, "allergies": mp.allergies,
+            "chronic_conditions": mp.chronic_conditions, "emergency_contact": mp.emergency_contact}

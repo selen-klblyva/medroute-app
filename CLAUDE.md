@@ -41,3 +41,6 @@ Read CLAUDE.md and docs/SPEC.md (do not re-read images). Task: <one
 sentence>. Requirements: <short list>. Done when: <check>. Then: run
 relevant tests, list verified vs not verified, commit.
 ```
+
+## Mobile
+- Mobile: use the latest Expo SDK compatible with the current Expo Go (check before installing).

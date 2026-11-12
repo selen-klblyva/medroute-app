@@ -8,10 +8,10 @@ from app.auth import get_current_user, rate_limiter, require_roles
 from app.config import get_settings
 from app.db import get_session
 from app.deps import load_incident
-from app.models import Ambulance, HospitalAssignment, Incident, User, utcnow
+from app.models import Ambulance, HospitalAssignment, Incident, MedicalProfile, User, utcnow
 from app.schemas import CancelIn, IncidentCreate
-from app.serializers import incident_detail, incident_summary
-from app.services.access_log import log_access
+from app.serializers import incident_detail, incident_summary, medical_profile_out
+from app.services.access_log import MEDICAL_PROFILE_ROLES, has_consent, log_access
 from app.services.transitions import Actor, TransitionError, open_incident, transition
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -84,12 +84,30 @@ def list_incidents(
 
 
 @router.get("/{incident_id}")
-def get_incident(incident_id: int, user: User = Depends(get_current_user),
+def get_incident(incident_id: int,
+                 profile: bool = Query(True, description="Include the consent-gated medical profile"),
+                 user: User = Depends(get_current_user),
                  session: Session = Depends(get_session)) -> dict:
     inc = load_incident(session, incident_id, user)
-    data = incident_detail(session, inc, user)
+    data = incident_detail(session, inc, user, include_profile=profile)
     session.commit()
     return data
+
+
+@router.get("/{incident_id}/medical-profile")
+def get_medical_profile(incident_id: int, user: User = Depends(require_roles(*MEDICAL_PROFILE_ROLES)),
+                        session: Session = Depends(get_session)) -> dict:
+    """R8: explicit read of the patient's medical profile. Consent-gated; every read is logged."""
+    inc = load_incident(session, incident_id, user)
+    consent = has_consent(session, inc.citizen_id, "medical_profile")
+    if not consent:
+        raise HTTPException(403, "Xəstənin tibbi profil razılığı yoxdur")
+    mp = session.exec(select(MedicalProfile).where(MedicalProfile.user_id == inc.citizen_id)).first()
+    if mp is None:
+        return {"consent": True, "profile": None}
+    log_access(session, user, inc.citizen_id, "medical_profile", inc.id)
+    session.commit()
+    return {"consent": True, "profile": medical_profile_out(mp)}
 
 
 @router.post("/{incident_id}/cancel")

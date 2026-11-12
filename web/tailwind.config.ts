@@ -27,6 +27,7 @@ const config: Config = {
           "eta-bad": "#FEE0E1",
           "eta-bad-fg": "#7D141C",
           teal: "#027668",
+          "teal-nav": "#02767A",
           green: "#0FA04F",
           "green-dark": "#038B3E",
           banner: "#31B087",
@@ -40,6 +41,7 @@ const config: Config = {
           band: "#CEECEC",
           info: "#E5F7F9",
           navy: "#0D2739",
+          "hosp-navy": "#092538",
           "on-navy": "#F2FCFF",
           "navy-muted": "#A9B6C3",
           ink: "#0B1523",
@@ -72,6 +74,7 @@ const config: Config = {
       backgroundImage: {
         "ds-green-confirm": "linear-gradient(180deg,#03A178,#097B66 50%,#076C5B)",
         "ds-teal-pill": "linear-gradient(180deg,#04A980,#097264)",
+        "ds-green-accept": "linear-gradient(180deg,#08C25D,#05973D)",
         "ds-red-btn": "linear-gradient(180deg,#F2303A 0%,#CE1E2B 50%,#BE0D19 100%)",
         "ds-dispatcher": "linear-gradient(180deg,#E7F4FD 0%,#F8FAFE 40%)",
       },

@@ -89,7 +89,7 @@ def _full_steps(amb_id: int, hosp_id: int, vitals: dict | None, d: dict) -> list
 
 def _history_extras(session: Session, inc: Incident, start: datetime, amb_id: int,
                     hosp_id: int) -> None:
-    done = {"ecg": True, "monitor": True, "oxygen": True, "team_ready": True}
+    done = {k: {"done": True, "at": None} for k in C.CHECKLIST_ITEMS}
     session.add(HospitalAssignment(incident_id=inc.id, hospital_id=hosp_id, status="CONFIRMED",
                                    checklist=done, created_at=start, updated_at=start))
     for kind, rid in (("AMBULANCE", amb_id), ("HOSPITAL", hosp_id)):
@@ -105,6 +105,7 @@ def seed(session: Session) -> dict:
     for i, h in enumerate(C.HOSPITALS):
         row = Hospital(name=h["name"], district=h["district"], lat=h["pos"][0], lng=h["pos"][1],
                        capabilities=list(h["capabilities"]), beds_available=h["beds"],
+                       resus_beds=h["resus_beds"],
                        status="OPEN", updated_at=now - timedelta(minutes=2 + 3 * i), is_demo=True)
         session.add(row)
         hospitals[h["name"]] = row

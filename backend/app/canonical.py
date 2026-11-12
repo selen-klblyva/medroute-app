@@ -45,15 +45,18 @@ CAPS_BASE = ["oxygen", "monitoring", "ECG", "resuscitation", "cardiology"]
 # 09:58 -> 10:10 = 12 min. Bakı Klinik 4.2 km: approach 4.0 + 4.2 = 8,2 km total (mockup 02).
 HOSPITALS = [
     {"name": "Bakı Klinik Tibbi Mərkəz", "district": "Yasamal", "pos": (40.3940, 49.8420),
-     "beds": 4, "capabilities": CAPS_BASE, "route": {"distance_km": 4.2, "eta_min": 12},
+     "beds": 4, "resus_beds": 2, "capabilities": CAPS_BASE, "route": {"distance_km": 4.2, "eta_min": 12},
      "label": "Ən sürətli uyğun"},
     {"name": "Respublika Kardiologiya Mərkəzi", "district": "Səbail", "pos": (40.3780, 49.8150),
-     "beds": 6, "capabilities": CAPS_BASE + ["angiography"],
+     "beds": 6, "resus_beds": 3, "capabilities": CAPS_BASE + ["angiography"],
      "route": {"distance_km": 6.8, "eta_min": 14}, "label": "Ən ixtisaslaşmış"},
     {"name": "Mərkəzi Klinika Xəstəxanası", "district": "Nərimanov", "pos": (40.4180, 49.9050),
-     "beds": 2, "capabilities": CAPS_BASE, "route": {"distance_km": 7.4, "eta_min": 17},
+     "beds": 2, "resus_beds": 1, "capabilities": CAPS_BASE, "route": {"distance_km": 7.4, "eta_min": 17},
      "label": None},
 ]
+
+# Hospital "Hazırlıq statusu" checklist (each tick = a timestamped CHECKLIST_UPDATED event).
+CHECKLIST_ITEMS = ("bed_reserved", "cardiology_notified", "equipment_ready")
 
 CANONICAL_VITALS = {"bp_sys": 150, "bp_dia": 95, "pulse": 106, "spo2": 94, "temp": 36.8}
 CANONICAL_ASSESSMENT = "şübhəli koronar sindrom"

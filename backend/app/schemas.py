@@ -62,10 +62,23 @@ class VitalsIn(_Strict):
     spo2: Optional[int] = Field(default=None, ge=50, le=100)
     temp: Optional[float] = Field(default=None, ge=30, le=45)
     assessment: Optional[str] = Field(default=None, max_length=500)
+    # Symptom chips observed by the crew; merged into the incident's symptoms.
+    symptoms: Optional[list[str]] = Field(default=None, max_length=10)
+
+    @field_validator("symptoms")
+    @classmethod
+    def _syms(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        if v is None:
+            return v
+        v = [s.strip() for s in v]
+        if any(not s or len(s) > 100 for s in v):
+            raise ValueError("items must be 1-100 chars")
+        return v
 
 
 class CapacityIn(_Strict):
     beds_available: Optional[int] = Field(default=None, ge=0, le=1000)
+    resus_beds: Optional[int] = Field(default=None, ge=0, le=1000)
     status: Optional[Literal["OPEN", "LIMITED", "CLOSED"]] = None
     capabilities: Optional[
         list[Literal["oxygen", "monitoring", "ECG", "resuscitation", "cardiology", "angiography"]]
@@ -97,6 +110,11 @@ class HospitalConfirmIn(_Strict):
 
 class DeclineIn(_Strict):
     reason: str = Field(min_length=2, max_length=300)
+
+
+class ChecklistIn(_Strict):
+    item: Literal["bed_reserved", "cardiology_notified", "equipment_ready"]
+    done: bool
 
 
 class DemoTargetIn(_Strict):

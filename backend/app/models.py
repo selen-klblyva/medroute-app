@@ -85,7 +85,8 @@ class Hospital(SQLModel, table=True):
     lat: float
     lng: float
     capabilities: list = _json()
-    beds_available: int = 0
+    beds_available: int = 0  # emergency beds
+    resus_beds: int = 0  # resuscitation beds
     status: str = "OPEN"  # OPEN/LIMITED/CLOSED
     updated_at: datetime = Field(default_factory=utcnow)
     is_demo: bool = True

@@ -9,9 +9,12 @@ from app.models import (
     Ambulance, DispatchDecision, Hospital, HospitalAssignment, Incident, IncidentEvent,
     MedicalProfile, User, VitalsReading, utcnow,
 )
+from app.engine import preliminary_assessment
 from app.services.access_log import MEDICAL_PROFILE_ROLES, has_consent, log_access
+from app.services.fleet import hospital_route
 from app.services.simulation import ambulance_position
 from app.services.sla import compute_sla
+from app.services.transitions import ALLOWED, ROLE_CAN_SET
 
 # Fields a hospital must never receive.
 HOSPITAL_HIDDEN = ("patient_name", "patient_phone", "citizen_id")
@@ -46,7 +49,8 @@ def freshness(updated_at: datetime, now: Optional[datetime] = None) -> dict:
 def hospital_out(h: Hospital, route: Optional[dict] = None) -> dict:
     out = {
         "id": h.id, "name": h.name, "district": h.district, "lat": h.lat, "lng": h.lng,
-        "capabilities": h.capabilities, "beds_available": h.beds_available, "status": h.status,
+        "capabilities": h.capabilities, "beds_available": h.beds_available,
+        "resus_beds": h.resus_beds, "status": h.status,
         "is_demo": h.is_demo, "freshness": freshness(h.updated_at),
     }
     if route is not None:
@@ -100,8 +104,32 @@ def incident_summary(session: Session, inc: Incident, viewer: User) -> dict:
     return strip_for_role(data, viewer.role)
 
 
-def incident_detail(session: Session, inc: Incident, viewer: User) -> dict:
-    """Full incident with timeline. Writes access_log rows (caller commits)."""
+def settable_statuses(role: str) -> list[str]:
+    """Statuses this role may ever set (UIs hide steps the role can never take)."""
+    return [s for s, roles in ROLE_CAN_SET.items() if role in roles]
+
+
+def eta_to_hospital(session: Session, inc: Incident) -> Optional[dict]:
+    """Scene -> hospital ETA. Live (time along the polyline) once TRANSPORTING."""
+    if not inc.hospital_id or inc.status in ("CREATED", "CANCELLED", "CLOSED"):
+        return None
+    if inc.status in ("ARRIVED", "HANDED_OVER"):
+        return {"minutes": 0.0, "live": False, "arrived": True}
+    if inc.status == "TRANSPORTING" and inc.ambulance_id:
+        pos = ambulance_position(session.get(Ambulance, inc.ambulance_id))
+        if pos.get("phase") == "to_hospital" and pos.get("eta_remaining_min") is not None:
+            return {"minutes": pos["eta_remaining_min"], "live": True, "arrived": False}
+    route = hospital_route(inc, session.get(Hospital, inc.hospital_id))
+    return {"minutes": float(route.get("eta_min") or 0), "live": False, "arrived": False}
+
+
+def incident_detail(session: Session, inc: Incident, viewer: User,
+                    include_profile: bool = True) -> dict:
+    """Full incident with timeline. Writes access_log rows (caller commits).
+
+    include_profile=False lets polling clients skip the medical profile; they fetch it
+    explicitly (GET /incidents/{id}/medical-profile) so every real read is logged once.
+    """
     data = incident_summary(session, inc, viewer)
     events = session.exec(select(IncidentEvent).where(IncidentEvent.incident_id == inc.id)
                           .order_by(IncidentEvent.timestamp, IncidentEvent.id)).all()
@@ -135,6 +163,15 @@ def incident_detail(session: Session, inc: Incident, viewer: User) -> dict:
         data["ambulance"].update(position=live_amb["position"], route=live_amb["route"],
                                  route_started_at=live_amb["route_started_at"])
     data["pending_reroute"] = pending_reroute_out(events)
+    data["allowed_transitions"] = sorted(
+        s for s in ALLOWED.get(inc.status, set()) if viewer.role in ROLE_CAN_SET.get(s, set()))
+    data["settable_statuses"] = settable_statuses(viewer.role)
+    latest = session.exec(select(VitalsReading).where(VitalsReading.incident_id == inc.id)
+                          .order_by(VitalsReading.recorded_at.desc())).first()
+    data["preliminary_assessment"] = preliminary_assessment(inc.symptoms, {
+        k: getattr(latest, k) for k in ("bp_sys", "bp_dia", "pulse", "spo2", "temp", "assessment")
+    }) if latest else None
+    data["eta_to_hospital"] = eta_to_hospital(session, inc)
     auto = any((e.payload or {}).get("auto_play") for e in events)
     data["demo_mode"] = {"auto_play": auto, "banner": DEMO_AUTO_BANNER if auto else None}
 
@@ -145,7 +182,7 @@ def incident_detail(session: Session, inc: Incident, viewer: User) -> dict:
     if viewer.role in MEDICAL_PROFILE_ROLES and inc.citizen_id:
         consent = has_consent(session, inc.citizen_id, "medical_profile")
         data["medical_profile_consent"] = consent
-        if consent:
+        if consent and include_profile:
             mp = session.exec(select(MedicalProfile)
                               .where(MedicalProfile.user_id == inc.citizen_id)).first()
             if mp:

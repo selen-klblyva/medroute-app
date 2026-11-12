@@ -31,8 +31,9 @@ export function clearSession() {
   localStorage.removeItem(USER_KEY);
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
+/** `tokenOverride`: a per-tab token (e.g. the /demo admin session) instead of the shared one. */
+export async function apiFetch<T>(path: string, init: RequestInit = {}, tokenOverride?: string | null): Promise<T> {
+  const token = tokenOverride ?? getToken();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
@@ -55,10 +56,15 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 }
 
 export async function login(email: string, password: string) {
-  const data = await apiFetch<{ access_token: string; user: SessionUser }>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
+  const data = await requestToken(email, password);
   saveSession(data.access_token, data.user);
   return data.user;
+}
+
+/** Log in without touching the shared session (used by /demo to keep its own admin token). */
+export function requestToken(email: string, password: string) {
+  return apiFetch<{ access_token: string; user: SessionUser }>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  }, "");
 }

@@ -2,7 +2,7 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:800
 /** Shared polling interval (SPEC R7: 1.5 s, no WebSocket). */
 export const POLL_MS = Number(process.env.NEXT_PUBLIC_POLL_MS) || 1500;
 
-export type DemoRole = "dispatcher" | "hospital" | "crew";
+export type DemoRole = "dispatcher" | "hospital" | "crew" | "admin";
 
 // Demo accounts created by backend/app/seed.py. Passwords come from the repo-root .env.
 export const DEMO_ACCOUNTS: Record<DemoRole, { email: string; password: string; home: string }> = {
@@ -20,5 +20,11 @@ export const DEMO_ACCOUNTS: Record<DemoRole, { email: string; password: string; 
     email: "crew@medroute.demo",
     password: process.env.NEXT_PUBLIC_DEMO_PASSWORD_CREW || "",
     home: "/crew",
+  },
+  // Admin: incident audit + the hidden /demo panel (no sidebar link to /demo).
+  admin: {
+    email: "admin@medroute.demo",
+    password: process.env.NEXT_PUBLIC_DEMO_PASSWORD_ADMIN || "",
+    home: "/history",
   },
 };

@@ -126,6 +126,7 @@ const az = {
   "track.you": "Sizin\nlokasiyanız",
   "track.hospital": "Xəstəxana",
   "track.eta": "Təxmini çatma vaxtı",
+  "track.jam": "Yolda tıxac — ETA avtomatik yeniləndi",
   "track.distance": "Məsafə",
   "track.ambulance": "Ambulans",
   "unit.min": "{n} dəq",

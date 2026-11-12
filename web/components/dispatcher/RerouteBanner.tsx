@@ -28,7 +28,8 @@ export default function RerouteBanner({ reroute, busy, onAccept, onReject }: {
             code: reroute.ambulance_code,
             now: fmtNum(reroute.eta_new_min, lang),
             before: fmtNum(reroute.eta_before_min, lang),
-          })}
+          })}{" "}
+          <span className="font-semibold" data-testid="reroute-citizen">{t("dsp.reroute.citizen")}</span>
         </div>
       </div>
       {alt && (

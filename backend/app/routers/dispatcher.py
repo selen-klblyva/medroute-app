@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app.auth import get_current_user, require_roles
 from app.db import get_session
 from app.models import AccessLog, Ambulance, DispatchDecision, Incident, IncidentEvent, User, utcnow
-from app.serializers import ambulance_out, event_out, iso
+from app.serializers import ambulance_out, decision_out, event_out, iso, user_names
 from app.services.simulation import ambulance_position
 
 router = APIRouter(tags=["dispatcher"])
@@ -86,13 +86,18 @@ def audit(limit: int = Query(200, ge=1, le=1000), user: User = Depends(require_r
     logs = session.exec(select(AccessLog).order_by(AccessLog.time.desc()).limit(limit)).all()
     decisions = session.exec(select(DispatchDecision)
                              .order_by(DispatchDecision.created_at.desc()).limit(limit)).all()
+    names = user_names(session, [e.actor_id for e in events] + [r.actor_id for r in logs]
+                       + [r.subject_user_id for r in logs] + [d.actor_id for d in decisions])
+    inc_ids = {e.incident_id for e in events} | {r.incident_id for r in logs} | {d.incident_id for d in decisions}
+    codes = {i.id: i.code for i in session.exec(select(Incident).where(Incident.id.in_(inc_ids - {None}))).all()}
     return {
-        "events": [{**event_out(e), "incident_id": e.incident_id} for e in events],
+        "events": [{**event_out(e), "incident_id": e.incident_id, "incident_code": codes.get(e.incident_id),
+                    "actor_name": names.get(e.actor_id)} for e in events],
         "access_logs": [{"id": r.id, "actor_id": r.actor_id, "actor_role": r.actor_role,
-                         "incident_id": r.incident_id, "subject_user_id": r.subject_user_id,
+                         "actor_name": names.get(r.actor_id), "incident_id": r.incident_id,
+                         "incident_code": codes.get(r.incident_id), "subject_user_id": r.subject_user_id,
+                         "subject_name": names.get(r.subject_user_id),
                          "resource": r.resource, "time": iso(r.time)} for r in logs],
-        "dispatch_decisions": [{"id": d.id, "incident_id": d.incident_id, "kind": d.kind,
-                                "recommended_id": d.recommended_id, "chosen_id": d.chosen_id,
-                                "override_reason": d.override_reason, "actor_id": d.actor_id,
-                                "created_at": iso(d.created_at)} for d in decisions],
+        "dispatch_decisions": [{**decision_out(session, d, names), "incident_code": codes.get(d.incident_id)}
+                               for d in decisions],
     }

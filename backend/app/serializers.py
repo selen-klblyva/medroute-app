@@ -63,7 +63,9 @@ def ambulance_out(a: Ambulance) -> dict:
     return {
         "id": a.id, "code": a.code, "type": a.type, "status": a.status,
         "base": {"lat": a.base_lat, "lng": a.base_lng},
-        "route": {k: route.get(k) for k in ("points", "distance_km", "eta_min", "traffic", "to")}
+        # jam / eta_before_jam_min only after a traffic jam (red route + citizen "tıxac" notice).
+        "route": {**{k: route.get(k) for k in ("points", "distance_km", "eta_min", "traffic", "to")},
+                  **{k: route[k] for k in ("jam", "eta_before_jam_min") if k in route}}
         if route else None,
         "route_started_at": iso(a.route_started_at),
         "position": ambulance_position(a),
@@ -73,6 +75,49 @@ def ambulance_out(a: Ambulance) -> dict:
 def event_out(e: IncidentEvent) -> dict:
     return {"id": e.id, "type": e.type, "status": e.status, "actor_role": e.actor_role,
             "actor_id": e.actor_id, "timestamp": iso(e.timestamp), "payload": e.payload}
+
+
+AUDIT_ROLES = ("dispatcher", "admin")
+
+
+def user_names(session: Session, ids) -> dict[int, str]:
+    """Staff names for audit views (dispatcher/admin only; never sent to hospitals)."""
+    wanted = {i for i in ids if i}
+    if not wanted:
+        return {}
+    return {u.id: u.full_name for u in session.exec(select(User).where(User.id.in_(wanted))).all()}
+
+
+def decision_out(session: Session, d: DispatchDecision, names: Optional[dict] = None) -> dict:
+    """Recommended vs chosen with readable labels (ambulance code / hospital name) and reasons."""
+    model = Ambulance if d.kind == "AMBULANCE" else Hospital
+
+    def label(i: Optional[int]) -> Optional[str]:
+        obj = session.get(model, i) if i else None
+        return None if obj is None else (obj.code if d.kind == "AMBULANCE" else obj.name)
+
+    scores = d.scores or []
+    chosen = next((c for c in scores if c.get("id") == d.chosen_id), None)
+    return {"id": d.id, "incident_id": d.incident_id, "kind": d.kind,
+            "recommended_id": d.recommended_id, "chosen_id": d.chosen_id,
+            "recommended_label": label(d.recommended_id), "chosen_label": label(d.chosen_id),
+            "followed": d.recommended_id == d.chosen_id, "override_reason": d.override_reason,
+            "actor_id": d.actor_id, "actor_name": (names or {}).get(d.actor_id),
+            "created_at": iso(d.created_at), "scores": scores,
+            "chosen_reasons": (chosen or {}).get("reasons") or []}
+
+
+def durations(events: list[IncidentEvent]) -> dict:
+    """Response (call -> on scene) and transport (transporting -> arrived) minutes, from events."""
+    def first(status: str) -> Optional[datetime]:
+        return next((e.timestamp for e in events if e.type == "STATUS_CHANGE" and e.status == status), None)
+
+    def span(a: str, b: str) -> Optional[float]:
+        x, y = first(a), first(b)
+        return None if x is None or y is None else round((y - x).total_seconds() / 60, 1)
+
+    return {"response_min": span("CREATED", "ON_SCENE"), "transport_min": span("TRANSPORTING", "ARRIVED"),
+            "total_min": span("CREATED", "HANDED_OVER")}
 
 
 def strip_for_role(data: dict, role: str) -> dict:
@@ -135,6 +180,14 @@ def incident_detail(session: Session, inc: Incident, viewer: User,
     events = session.exec(select(IncidentEvent).where(IncidentEvent.incident_id == inc.id)
                           .order_by(IncidentEvent.timestamp, IncidentEvent.id)).all()
     data["timeline"] = [event_out(e) for e in events]
+    data["durations"] = durations(events)
+    audit = viewer.role in AUDIT_ROLES
+    decisions = session.exec(select(DispatchDecision).where(DispatchDecision.incident_id == inc.id)
+                             .order_by(DispatchDecision.created_at, DispatchDecision.id)).all()
+    names = user_names(session, [e.actor_id for e in events] + [d.actor_id for d in decisions]) if audit else {}
+    if audit:
+        for row, e in zip(data["timeline"], events):
+            row["actor_name"] = names.get(e.actor_id)
     live = not inc.is_seeded and inc.status not in ("CLOSED", "CANCELLED")
     data["sla"] = compute_sla(events, now=utcnow() if live else None)
     data["vitals"] = [
@@ -145,19 +198,14 @@ def incident_detail(session: Session, inc: Incident, viewer: User,
     ]
     data["hospital_assignments"] = [
         {"id": a.id, "hospital_id": a.hospital_id, "status": a.status,
+         "hospital_name": (h.name if (h := session.get(Hospital, a.hospital_id)) else None),
          "decline_reason": a.decline_reason, "checklist": a.checklist,
          "created_at": iso(a.created_at), "updated_at": iso(a.updated_at)}
         for a in session.exec(select(HospitalAssignment)
                               .where(HospitalAssignment.incident_id == inc.id)).all()
     ]
     if viewer.role != "hospital":
-        data["dispatch_decisions"] = [
-            {"id": d.id, "kind": d.kind, "recommended_id": d.recommended_id,
-             "chosen_id": d.chosen_id, "override_reason": d.override_reason,
-             "actor_id": d.actor_id, "created_at": iso(d.created_at), "scores": d.scores}
-            for d in session.exec(select(DispatchDecision)
-                                  .where(DispatchDecision.incident_id == inc.id)).all()
-        ]
+        data["dispatch_decisions"] = [decision_out(session, d, names) for d in decisions]
     if inc.ambulance_id:
         amb = session.get(Ambulance, inc.ambulance_id)
         live_amb = ambulance_out(amb)

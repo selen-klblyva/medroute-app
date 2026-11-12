@@ -65,6 +65,12 @@ export default function LiveTracking() {
         <Text style={s.etaLabel}>{t("track.eta")}</Text>
         <Text style={s.etaValue} testID="track-eta">{etaMin === null ? (bucket === "CREATED" ? "—" : t("unit.min", { n: 0 })) : t("unit.min", { n: Math.ceil(etaMin) })}</Text>
       </View>
+      {moving && route!.jam && (
+        <View style={s.jam} testID="track-jam">
+          <Ionicons name="warning-outline" size={18} color={colors.warning} />
+          <Text style={s.jamText}>{t("track.jam")}</Text>
+        </View>
+      )}
 
       <View style={s.stats}>
         <View style={s.stat}>
@@ -107,6 +113,8 @@ const s = StyleSheet.create({
   eta: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, height: 62, borderRadius: radius.panel, backgroundColor: colors.white },
   etaLabel: { flex: 1, fontSize: 15, color: colors.ink, ...font.m },
   etaValue: { fontSize: 30, color: colors.teal, ...font.b, fontVariant: ["tabular-nums"] },
+  jam: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.chip, backgroundColor: colors.warningSoft, borderWidth: 1, borderColor: "#EBCF8F" },
+  jamText: { flex: 1, fontSize: 13, color: colors.warning, ...font.m },
   stats: { flexDirection: "row", alignItems: "center", paddingVertical: 6 },
   stat: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12 },
   statSep: { width: 1, height: 40, backgroundColor: colors.line },

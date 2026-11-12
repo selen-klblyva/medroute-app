@@ -128,6 +128,7 @@ const en: Dict = {
   "track.you": "Your\nlocation",
   "track.hospital": "Hospital",
   "track.eta": "Estimated arrival",
+  "track.jam": "Traffic jam on the route — ETA updated automatically",
   "track.distance": "Distance",
   "track.ambulance": "Ambulance",
   "unit.min": "{n} min",

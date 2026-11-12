@@ -41,16 +41,18 @@ RECOMMENDED_AMBULANCE = "A-127"
 TRAFFIC_LABELS = {"heavy": "sıx", "medium": "orta", "light": "rahat"}
 
 CAPS_BASE = ["oxygen", "monitoring", "ECG", "resuscitation", "cardiology"]
+# Hospital ETAs 12 / 14 / 17 min (SPEC §6 "Canonical decision"): transport
+# 09:58 -> 10:10 = 12 min. Bakı Klinik 4.2 km: approach 4.0 + 4.2 = 8,2 km total (mockup 02).
 HOSPITALS = [
     {"name": "Bakı Klinik Tibbi Mərkəz", "district": "Yasamal", "pos": (40.3940, 49.8420),
-     "beds": 4, "capabilities": CAPS_BASE, "route": {"distance_km": 3.4, "eta_min": 7},
+     "beds": 4, "capabilities": CAPS_BASE, "route": {"distance_km": 4.2, "eta_min": 12},
      "label": "Ən sürətli uyğun"},
-    {"name": "Mərkəzi Klinika Xəstəxanası", "district": "Nərimanov", "pos": (40.4180, 49.9050),
-     "beds": 2, "capabilities": CAPS_BASE, "route": {"distance_km": 4.6, "eta_min": 11},
-     "label": None},
     {"name": "Respublika Kardiologiya Mərkəzi", "district": "Səbail", "pos": (40.3780, 49.8150),
      "beds": 6, "capabilities": CAPS_BASE + ["angiography"],
      "route": {"distance_km": 6.8, "eta_min": 14}, "label": "Ən ixtisaslaşmış"},
+    {"name": "Mərkəzi Klinika Xəstəxanası", "district": "Nərimanov", "pos": (40.4180, 49.9050),
+     "beds": 2, "capabilities": CAPS_BASE, "route": {"distance_km": 7.4, "eta_min": 17},
+     "label": None},
 ]
 
 CANONICAL_VITALS = {"bp_sys": 150, "bp_dia": 95, "pulse": 106, "spo2": 94, "temp": 36.8}

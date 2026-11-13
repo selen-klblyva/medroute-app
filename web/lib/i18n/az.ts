@@ -123,7 +123,7 @@ const az = {
   "dsp.traffic.medium.sub": "(sabit axın)",
   "dsp.traffic.heavy.title": "Sıx trafik",
   "dsp.traffic.heavy.sub": "(uzun müddət)",
-  "dsp.traffic.none": "Məlumat yoxdur",
+  "dsp.traffic.none": "Trafik modelləşdirilməyib",
   "dsp.amb.title": "Ambulansların müqayisəsi və Smart Recommendation",
   "dsp.amb.col.code": "Ambulans",
   "dsp.amb.col.distance": "Məsafə",

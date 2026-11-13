@@ -16,7 +16,7 @@ import {
   FINISHED, type Ambulance, type IncidentDetail, type IncidentSummary, type Recommendations, type Stats,
 } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
-import { usePolling } from "@/lib/usePolling";
+import { usePolling, useSessionExpiredRedirect } from "@/lib/usePolling";
 
 /** /dispatcher — docs/design/03 content with 04 navy chrome. Everything polled every 1.5 s (R7). */
 export default function DispatcherPage() {
@@ -27,6 +27,7 @@ export default function DispatcherPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const detail = usePolling<IncidentDetail>(selectedId ? `/incidents/${selectedId}` : null);
   const recs = usePolling<Recommendations>(selectedId ? `/incidents/${selectedId}/recommendations` : null);
+  useSessionExpiredRedirect(list.errorStatus, stats.errorStatus, fleet.errorStatus, detail.errorStatus, recs.errorStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);

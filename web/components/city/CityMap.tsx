@@ -95,6 +95,7 @@ export default function CityMap({ data }: { data: CityOverview }) {
           <TileLayer
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution="© OpenStreetMap"
+            referrerPolicy="strict-origin-when-cross-origin"
             eventHandlers={{
               tileload: () => {
                 tileStats.current.ok += 1;

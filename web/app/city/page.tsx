@@ -74,6 +74,7 @@ export default function CityPage() {
       onSelect={(id) => router.push(`/dispatcher?incident=${id}`)}
       alerts={0}
       activeNav="city"
+      roles={["dispatcher", "admin"]}
     >
       <div className="flex flex-col gap-[0.5rem]" data-testid="city-page">
         <StageBand icon={ChartColumn} pill={t("city.pill")} title={t("city.band.title")} info={t("city.band.info")} />

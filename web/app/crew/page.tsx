@@ -10,7 +10,7 @@ import { capitalize, FINISHED, type IncidentSummary } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
 import type { TKey } from "@/lib/i18n/az";
 import type { CrewIncident, MedicalProfile } from "@/lib/portal";
-import { usePolling } from "@/lib/usePolling";
+import { usePolling, useSessionExpiredRedirect } from "@/lib/usePolling";
 import ConnectionBadge from "@/components/ui/ConnectionBadge";
 
 const ADDRESS_KEYS = ["bina", "giriş", "mərtəbə", "mənzil", "domofon", "orientir"];
@@ -32,6 +32,7 @@ export default function CrewPage() {
 
   // profile=false: polling never reads the medical profile; it is fetched explicitly (logged once).
   const detail = usePolling<CrewIncident>(current ? `/incidents/${current.id}?profile=false` : null);
+  useSessionExpiredRedirect(list.errorStatus, detail.errorStatus);
   const inc = detail.data && current && detail.data.id === current.id ? detail.data : null;
 
   const act = async (path: string, body: unknown) => {

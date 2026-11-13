@@ -11,7 +11,7 @@ import ConnectionBadge from "@/components/ui/ConnectionBadge";
 import { hh, LOAD_COLOR, loadLevel, type CityOverview } from "@/lib/city";
 import type { IncidentSummary } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
-import { usePolling } from "@/lib/usePolling";
+import { usePolling, useSessionExpiredRedirect } from "@/lib/usePolling";
 
 type Tone = "red" | "green";
 const ICON_TILE: Record<Tone, string> = { red: "bg-ds-red-icon text-ds-red", green: "bg-ds-green-50 text-ds-green" };
@@ -59,6 +59,7 @@ export default function CityPage() {
   const router = useRouter();
   const overview = usePolling<CityOverview>("/city/overview");
   const list = usePolling<IncidentSummary[]>("/incidents");
+  useSessionExpiredRedirect(overview.errorStatus, list.errorStatus);
   const d = overview.data;
 
   const peakHour = d ? d.by_hour.indexOf(Math.max(...d.by_hour)) : 0;

@@ -9,12 +9,13 @@ import PortalShell, { type PortalNavItem } from "@/components/portal/PortalShell
 import { ApiError, apiFetch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { ChecklistItem, HospitalDashboard } from "@/lib/portal";
-import { usePolling } from "@/lib/usePolling";
+import { usePolling, useSessionExpiredRedirect } from "@/lib/usePolling";
 
 /** /hospital — hospital portal (docs/design/04 layout + 01 preparation status). Polls 1.5 s. */
 export default function HospitalPage() {
   const { t } = useI18n();
-  const { data, reconnecting, refresh } = usePolling<HospitalDashboard>("/hospitals/me/dashboard");
+  const { data, reconnecting, errorStatus, refresh } = usePolling<HospitalDashboard>("/hospitals/me/dashboard");
+  useSessionExpiredRedirect(errorStatus);
   const [active, setActive] = useState("#incoming");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

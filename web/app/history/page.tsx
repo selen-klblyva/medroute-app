@@ -12,7 +12,7 @@ import { getUser } from "@/lib/api";
 import { capitalize, type Decision, type IncidentSummary } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
 import type { TKey } from "@/lib/i18n/az";
-import { usePolling } from "@/lib/usePolling";
+import { usePolling, useSessionExpiredRedirect } from "@/lib/usePolling";
 
 type Row = IncidentSummary & { is_seeded: boolean; district: string | null };
 type AccessRow = {
@@ -41,6 +41,7 @@ export default function HistoryPage() {
   const live = usePolling<IncidentSummary[]>("/incidents");
   const all = usePolling<Row[]>("/incidents?include_seeded=true", LIST_MS);
   const audit = usePolling<Audit>(isAdmin && tab === "audit" ? "/audit?limit=200" : null, AUDIT_MS);
+  useSessionExpiredRedirect(live.errorStatus, all.errorStatus, audit.errorStatus);
 
   const rows = useMemo(() => {
     const data = all.data ?? [];

@@ -12,26 +12,26 @@ export class ApiError extends Error {
 }
 
 export function getToken(): string | null {
-  return typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
+  return typeof window === "undefined" ? null : sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function getUser(): SessionUser | null {
   if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem(USER_KEY);
+  const raw = sessionStorage.getItem(USER_KEY);
   return raw ? (JSON.parse(raw) as SessionUser) : null;
 }
 
 export function saveSession(token: string, user: SessionUser) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  sessionStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(USER_KEY);
 }
 
-/** `tokenOverride`: a per-tab token (e.g. the /demo admin session) instead of the shared one. */
+/** `tokenOverride`: an explicit token (e.g. the /demo admin session) instead of this tab's session. */
 export async function apiFetch<T>(path: string, init: RequestInit = {}, tokenOverride?: string | null): Promise<T> {
   const token = tokenOverride ?? getToken();
   const res = await fetch(`${API_URL}${path}`, {
@@ -50,6 +50,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, tokenOve
     } catch {
       /* non-JSON error body */
     }
+    // Session gone or expired: drop this tab's session (callers redirect to /login).
+    if (res.status === 401 && tokenOverride === undefined) clearSession();
     throw new ApiError(res.status, detail);
   }
   return (await res.json()) as T;

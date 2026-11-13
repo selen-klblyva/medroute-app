@@ -14,7 +14,7 @@ import { getUser } from "@/lib/api";
 import { capitalize, fmtNum, type IncidentDetail, type IncidentSummary } from "@/lib/dispatcher";
 import { useI18n } from "@/lib/i18n";
 import type { TKey } from "@/lib/i18n/az";
-import { usePolling } from "@/lib/usePolling";
+import { usePolling, useSessionExpiredRedirect } from "@/lib/usePolling";
 
 /**
  * /incidents/[id] (dispatcher + admin): full audit of one incident: timeline with actor/role/time,
@@ -28,6 +28,7 @@ export default function IncidentDetailPage() {
   const list = usePolling<IncidentSummary[]>("/incidents");
   // profile=false: this audit view never needs the consent-gated medical profile.
   const detail = usePolling<IncidentDetail>(`/incidents/${id}?profile=false`);
+  useSessionExpiredRedirect(list.errorStatus, detail.errorStatus);
   const [role, setRole] = useState<string | null>(null);
   useEffect(() => setRole(getUser()?.role ?? null), []);
 

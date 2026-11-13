@@ -174,17 +174,18 @@ export default function AmbulanceComparison({ incident, recs, ambulances, busy, 
                       {fmtNum(r.eta_min, lang)} {t("dsp.min")}
                     </span>
                   </td>
-                  <td className={`${td} ${cellHl} text-left`}>
-                    <span className="flex items-center gap-[0.35rem] whitespace-nowrap">
+                  <td className={`${td} ${cellHl} overflow-hidden text-left`}>
+                    {/* Wrapper may wrap (empty-state label spans two lines) so it never spills into Status. */}
+                    <span className="flex min-w-0 items-center gap-[0.35rem]">
                       <TrafficBars traffic={r.traffic} />
-                      <span className="leading-tight">
+                      <span className="min-w-0 leading-tight">
                         {r.traffic ? (
                           <>
-                            <span className="block text-[0.6rem]">{t(`dsp.traffic.${r.traffic}.title` as TKey)}</span>
-                            <span className="block text-[0.56rem] text-ds-muted">{t(`dsp.traffic.${r.traffic}.sub` as TKey)}</span>
+                            <span className="block whitespace-nowrap text-[0.6rem]">{t(`dsp.traffic.${r.traffic}.title` as TKey)}</span>
+                            <span className="block whitespace-nowrap text-[0.56rem] text-ds-muted">{t(`dsp.traffic.${r.traffic}.sub` as TKey)}</span>
                           </>
                         ) : (
-                          <span className="text-[0.62rem] text-ds-muted">{t("dsp.traffic.none")}</span>
+                          <span className="block whitespace-normal break-words text-[0.58rem] text-ds-muted">{t("dsp.traffic.none")}</span>
                         )}
                       </span>
                     </span>

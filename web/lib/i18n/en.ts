@@ -125,7 +125,7 @@ const en: Dict = {
   "dsp.traffic.medium.sub": "(steady flow)",
   "dsp.traffic.heavy.title": "Heavy traffic",
   "dsp.traffic.heavy.sub": "(long delays)",
-  "dsp.traffic.none": "No data",
+  "dsp.traffic.none": "Traffic not modelled",
   "dsp.amb.title": "Ambulance comparison and Smart Recommendation",
   "dsp.amb.col.code": "Ambulance",
   "dsp.amb.col.distance": "Distance",
